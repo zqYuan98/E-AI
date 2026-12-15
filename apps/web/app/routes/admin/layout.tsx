@@ -1,10 +1,11 @@
 import { notifyAccessChange } from "../../lib/access-browser";
 import { ACCESS } from "../../lib/access";
 import { useState } from "react";
-import { motion } from "motion/react";
+import { webModules } from "../../site-modules";
+import type { AdminNavEntry } from "../../modules";
 import { Suspense } from "react";
-import { SITE } from "@aihot/site";
-import { Await, Link, NavLink, Outlet, useLocation, useNavigation, type ShouldRevalidateFunction } from "react-router";
+import { ADMIN, SITE } from "@aihot/site";
+import { Await, data, Link, Outlet, useLocation, useNavigation, type ShouldRevalidateFunction } from "react-router";
 import type { Route } from "./+types/layout";
 import { RingMark } from "@aihot/site/brand/Logo.tsx";
 import { NavigationProgress } from "../../components/shell/Chrome";
@@ -13,13 +14,7 @@ import { Toaster } from "../../features/admin/toast";
 import { adminGet } from "../../lib/admin.server";
 import { NavLink } from "../../lib/link";
 
-interface AdminNavEntry {
-  to: string;
-  label: string;
-  /** The badge: one of the navigation counts. */
-  count?: keyof AdminNavCounts;
-  tone?: "bad" | "accent";
-}
+
 
 export async function loader({ request }: Route.LoaderArgs) {
   // A site without admin pages (null ADMIN settings) has no admin API behind them either.
@@ -56,6 +51,7 @@ const nav = (): Array<{ group: string; items: AdminNavEntry[] }> => [
     items: [
       { to: "/admin/content", label: "内容诊断" },
       { to: "/admin/sources", label: "信源", count: "sources", tone: "bad" },
+      ...webModules().flatMap((m) => m.admin?.content ?? []),
       { to: "/admin/feedback", label: "反馈", count: "feedback", tone: "accent" },
     ],
   },

@@ -44,6 +44,7 @@ export default [
   route("admin/login", "routes/admin-login.tsx"),
   // A site without admin pages (null ADMIN settings) answers 404 here (the layout); signing in serves every site.
   layout("routes/admin/layout.tsx", { id: "admin-layout" }, [
+    ...MODULES.flatMap((m) => (m.adminPages ?? []).map((p) => page(m.name, p))),
     route("admin", "routes/admin/index.tsx"),
     route("admin/content", "routes/admin/content.tsx"),
     route("admin/content/:id", "routes/admin/content-item.tsx"),

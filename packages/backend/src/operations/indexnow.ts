@@ -14,7 +14,6 @@ interface State { fingerprints: Record<string, string>; acceptedAt: string }
 export async function submitIndexNow(now = new Date()) {
   // Enforce this here as well as in the scheduler: manual/stale jobs must not read or disclose internal URLs.
   if (indexSubmissionDenied()) return { status: "denied" as const, httpStatus: null, urls: 0, more: false, sample: [] as string[] };
-  const [state] = await sql<{ value: Partial<State> }[]>`SELECT value FROM settings WHERE key = 'indexnow.watermark'`;
   const state = await readPushState<Partial<State>>(KEY);
   // A time-only watermark cannot prove what was submitted. The first inventory establishes that
   // baseline in bounded batches; no dual tracking or guessed historical state is kept.

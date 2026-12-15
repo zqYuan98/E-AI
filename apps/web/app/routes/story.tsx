@@ -40,7 +40,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const locale = localeOf(pagePathname(request));
   const story = await loadOr404<StoryDetail>(apiIn(`/stories/${encodeURIComponent(params.publicId)}`, locale), {
     responseHeaders: upstream,
-    signal: request.signal,
+    request, signal: request.signal,
     merged: (id) => localizePath(`/story/${id}`, locale),
     headers: englishDemandHeaders(request, locale),
   });

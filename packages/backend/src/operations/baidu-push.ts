@@ -5,6 +5,7 @@
 // the rest of the day, so a request never asks for more than Baidu's previous reply said is left; the first
 // request of a Beijing day carries one URL to learn that number.
 import { beijingDate } from "@aihot/contracts/time";
+import { indexSubmissionDenied } from "../modules.ts";
 import { config } from "../config.ts";
 import { readPushState, savePushState } from "./discovery-push-state.ts";
 import { siteUrl } from "../publication/links.ts";
@@ -34,6 +35,7 @@ const rank = (loc: string) => RANK.find(([pattern]) => pattern.test(loc))?.[1] ?
 const time = (e: Entry) => e.newsAt?.getTime() ?? e.lastmod?.getTime() ?? 0;
 
 export async function submitBaiduPush(now = new Date()) {
+  if (indexSubmissionDenied()) return { status: "disabled" as const, urls: 0, more: false };
   const state = await readPushState<State>(KEY);
   // Baidu is for Chinese readers: the English edition's addresses are not pushed.
   const entries = (await loadDiscoveryEntries(now)).filter((e) => localeOf(e.loc) === "zh");

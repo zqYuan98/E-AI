@@ -7,7 +7,7 @@ import {
 import { sql } from "../db.ts";
 import { quotedTweetId } from "../content/posts.ts";
 import { sha256 } from "../lib/ids.ts";
-import { EMBEDDING_DIMS, EMBEDDING_MODEL, embeddingsAvailable, ensureInt8Embeddings } from "../providers/embeddings.ts";
+import { EMBEDDING_DIMS, EMBEDDING_MODEL, embeddingService, embeddingsAvailable, ensureInt8Embeddings } from "../providers/embeddings.ts";
 import { failureKind } from "../providers/receipts.ts";
 import { isCompositeAnalysis } from "../publication/scope.ts";
 import { reportText } from "./relate.ts";
@@ -78,7 +78,9 @@ interface SelectedDbRow {
 // For zero-cost cold start on existing 1024d text-embedding-v4 rows:
 // Matryoshka prefix slicing reuses the first EMBEDDING_DIMS floats when EMBEDDING_MODEL is
 // text-embedding-v4 (1024 -> 64..512). Non-Matryoshka models keep strict length validation.
-function decodeLegacyFloatArray(data: Buffer | null): Int8Vector | null {
+type VectorSpace = { model: string; dims: number };
+
+function decodeLegacyFloatArray(data: Buffer | null, { model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS }: VectorSpace): Int8Vector | null {
   if (!data || data.length < 20) return null;
   if (data.readInt32BE(0) !== 1 || data.readInt32BE(16) !== 1) return null;
   const len = data.readInt32BE(12);
@@ -106,10 +108,10 @@ function isOutageLike(error: unknown): boolean {
   return kind === "outage" || kind === "budget" || kind === "off";
 }
 
-function decodeRowVector(vecI8: Buffer | null, legacyVec: Buffer | null): Int8Vector | null {
+function decodeRowVector(vecI8: Buffer | null, legacyVec: Buffer | null, space: VectorSpace): Int8Vector | null {
   const v = decodeInt8Vector(vecI8);
-  if (v && (EMBEDDING_DIMS === 0 || v.data.length === EMBEDDING_DIMS)) return v;
-  return decodeLegacyFloatArray(legacyVec);
+  if (v && (space.dims === 0 || v.data.length === space.dims)) return v;
+  return decodeLegacyFloatArray(legacyVec, space);
 }
 
 interface IndexDbRow {
@@ -161,6 +163,7 @@ export class ActiveEditorialIndex {
   private preFilterAnchorMs = 0;
   private preFilterDirty = true;
   private latestFactMs = 0;
+  private space: VectorSpace = { model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS };
   private loaded = false;
   private loading: Promise<void> | null = null;
   private readonly dirtyFacts = new Set<number>();
@@ -262,7 +265,7 @@ export class ActiveEditorialIndex {
     const text = reportText(row.title, row.summary, row.orig_title);
     // Validate embedding text_hash against the current public title/summary (matching storedInt8Vectors),
     // so an editorial revision never pairs stale vectors with revised public copy.
-    const decoded = row.text_hash === sha256(text) ? decodeRowVector(row.vec_i8, row.legacy_vec) : null;
+    const decoded = row.text_hash === sha256(text) ? decodeRowVector(row.vec_i8, row.legacy_vec, this.space) : null;
     const entry: SelectedBackgroundEntry = {
       articleId: row.article_id,
       factId: row.fact_id === null ? null : Number(row.fact_id),
@@ -293,7 +296,7 @@ export class ActiveEditorialIndex {
              CASE WHEN cardinality(e.vector) > 0 OR e.vec_i8 IS NULL THEN array_send(e.vector) ELSE NULL END AS legacy_vec
       FROM publications p
       JOIN articles a ON a.id = p.article_id
-      LEFT JOIN embeddings e ON e.kind = 'article' AND e.ref_id = p.article_id AND e.model = ${EMBEDDING_MODEL}
+      LEFT JOIN embeddings e ON e.kind = 'article' AND e.ref_id = p.article_id AND e.model = ${this.space.model}
       WHERE p.updated_at >= ${since}
       ORDER BY p.updated_at, p.article_id`;
     for (const row of rows) {
@@ -311,6 +314,11 @@ export class ActiveEditorialIndex {
    * imports ingested together (Case 18) still see each other without breaking fixed-clock test fixtures.
    */
   async ensureLoaded(refNow?: Date, forceSync = false): Promise<void> {
+    // Stored vectors are comparable only within the same model and dimension.
+    const service = await embeddingService();
+    const model = service?.model ?? EMBEDDING_MODEL;
+    const dims = service?.dims ?? EMBEDDING_DIMS;
+    if (this.loaded && (model !== this.space.model || dims !== this.space.dims)) this.clear();
     if (this.loaded) {
       while (this.reloadingDirty || this.dirtyFacts.size > 0 || this.dirtyStories.size > 0) {
         if (this.reloadingDirty) {
@@ -326,6 +334,7 @@ export class ActiveEditorialIndex {
       return;
     }
     this.loading ??= (async () => {
+      this.space = { model, dims };
       // Clear dirty sets before querying so any invalidation arriving mid-load is preserved for the next ensureLoaded.
       this.dirtyFacts.clear();
       this.dirtyStories.clear();
@@ -358,7 +367,7 @@ export class ActiveEditorialIndex {
             SELECT title_zh, summary_zh, subjects, output FROM analyses x
             WHERE x.article_id = a.id ORDER BY input_revision DESC, id DESC LIMIT 1
           ) an ON true
-          LEFT JOIN embeddings e ON e.kind = 'article' AND e.ref_id = a.id AND e.model = ${EMBEDDING_MODEL}
+          LEFT JOIN embeddings e ON e.kind = 'article' AND e.ref_id = a.id AND e.model = ${this.space.model}
           WHERE fa.role IN ('primary', 'report')
             AND NOT ${isCompositeAnalysis(sql`an`)}
             AND p.visibility IS DISTINCT FROM 'withdrawn'
@@ -371,7 +380,7 @@ export class ActiveEditorialIndex {
                  CASE WHEN cardinality(e.vector) > 0 OR e.vec_i8 IS NULL THEN array_send(e.vector) ELSE NULL END AS legacy_vec
           FROM publications p
           JOIN articles a ON a.id = p.article_id
-          LEFT JOIN embeddings e ON e.kind = 'article' AND e.ref_id = p.article_id AND e.model = ${EMBEDDING_MODEL}
+          LEFT JOIN embeddings e ON e.kind = 'article' AND e.ref_id = p.article_id AND e.model = ${this.space.model}
           WHERE p.visibility = 'public' AND p.selected
             AND p.discovered_at > ${cutoff}`,
         sql<{ id: number }[]>`
@@ -407,7 +416,7 @@ export class ActiveEditorialIndex {
       this.lastCursor = dbNow;
       this.lastSelectedCursor = dbNow;
       this.preFilterDirty = true;
-      if (this.missingVecCandidates.size > 0 && embeddingsAvailable()) {
+      if (this.missingVecCandidates.size > 0 && (await embeddingsAvailable())) {
         await this.hydrateMissingVectorsBestEffort();
       }
     })().finally(() => {
@@ -449,7 +458,7 @@ export class ActiveEditorialIndex {
           SELECT title_zh, summary_zh, subjects, output FROM analyses x
           WHERE x.article_id = a.id ORDER BY input_revision DESC, id DESC LIMIT 1
         ) an ON true
-        LEFT JOIN embeddings e ON e.kind = 'article' AND e.ref_id = a.id AND e.model = ${EMBEDDING_MODEL}
+        LEFT JOIN embeddings e ON e.kind = 'article' AND e.ref_id = a.id AND e.model = ${this.space.model}
         WHERE fa.role IN ('primary', 'report')
           AND NOT ${isCompositeAnalysis(sql`an`)}
           AND p.visibility IS DISTINCT FROM 'withdrawn'
@@ -497,7 +506,7 @@ export class ActiveEditorialIndex {
         }
       }
       this.recordMutation({ kind: "reset" });
-      if (this.missingVecCandidates.size > 0 && embeddingsAvailable()) {
+      if (this.missingVecCandidates.size > 0 && (await embeddingsAvailable())) {
         await this.hydrateMissingVectorsBestEffort();
       }
     } catch (error) {
@@ -521,7 +530,7 @@ export class ActiveEditorialIndex {
    * fixtures in tests or imports without precomputed embeddings), batched 10 at a time via ensureInt8Embeddings.
    */
   async hydrateMissingVectors(maxFacts = 100): Promise<number> {
-    if (!embeddingsAvailable() || this.missingVecCandidates.size === 0) return 0;
+    if (!(await embeddingsAvailable()) || this.missingVecCandidates.size === 0) return 0;
     const targets: Array<{ factId: number; id: string; text: string }> = [];
     for (const [factId, entry] of this.missingVecCandidates) {
       const fact = this.facts.get(factId);
@@ -661,7 +670,7 @@ export class ActiveEditorialIndex {
     if (force) {
       await this.syncSelectedDelta();
     }
-    if (this.missingVecCandidates.size > 0 && embeddingsAvailable()) {
+    if (this.missingVecCandidates.size > 0 && (await embeddingsAvailable())) {
       await this.hydrateMissingVectorsBestEffort();
     }
   }
@@ -684,7 +693,7 @@ export class ActiveEditorialIndex {
       publicationTime: row.publication_time,
       xPost: row.x_post ? { tweetId: row.x_post.tweetId, replyTo: row.x_post.replyTo, quotedTweetId: quotedTweetId(row.x_post) } : null,
     });
-    const vec = decodeRowVector(row.vec_i8, row.legacy_vec);
+    const vec = decodeRowVector(row.vec_i8, row.legacy_vec, this.space);
     const factId = Number(row.fact_id);
     this.upsertMember(factId, Number(row.story_id), sig, vec, {
       factTitle: row.fact_title,

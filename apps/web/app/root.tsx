@@ -7,7 +7,6 @@ import { requireAccess } from "./lib/access.server";
 import { adminGet } from "./lib/admin.server";
 import type { AdminMe } from "@aihot/contracts/admin";
 import { accessBootScript } from "./lib/access-browser";
-import type { SiteMeta } from "@aihot/contracts/site";
 import { latestVersion } from "./lib/changelog-version.server";
 import { SITE } from "@aihot/site";
 import { RingMark } from "@aihot/site/brand/Logo.tsx";

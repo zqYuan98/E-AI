@@ -1,3 +1,4 @@
+import { collectionOn } from "@aihot/backend/operations/switches";
 // Cron-style schedules (Asia/Shanghai), the engine's and then the site's modules'. Runs inside the
 // single worker's EventLoopScheduler; high-frequency ticks throttle idle job_runs heartbeats to 1h.
 import { collectionEnabled } from "@aihot/backend/config";
@@ -78,12 +79,12 @@ export const ENGINE_SCHEDULES: Scheduled[] = [
   { name: "feedback.forward", cron: "*/10 * * * *", run: () => forwardPendingFeedback(), quietHeartbeatMs: QUIET_HEARTBEAT_MS, hasWork: (r) => Number(asRecord(r).sent ?? 0) > 0 || Number(asRecord(r).failed ?? 0) > 0 },
   { name: "ops.backup", cron: "10 4 * * *", missed: "once", run: () => runBackup(), when: () => backupConfigured() || remoteBackupDenied() },
   { name: "reports.source-health", cron: "0 9 * * 1", missed: "once", run: () => sourceHealthWeekly() },
-  { name: "sources.schedule", cron: "* * * * *", run: () => scheduleDueSources(), when: collectionEnabled, quietHeartbeatMs: QUIET_HEARTBEAT_MS, hasWork: (r) => Number(asRecord(r).enqueued ?? 0) > 0 || Number(asRecord(r).shards ?? 0) > 0 },
-  { name: "sources.adapt-intervals", cron: "25 4 * * *", missed: "once", run: adaptIntervals, when: collectionEnabled },
+  { name: "sources.schedule", cron: "* * * * *", run: async () => await collectionOn() ? scheduleDueSources() : {}, when: collectionEnabled, quietHeartbeatMs: QUIET_HEARTBEAT_MS, hasWork: (r) => Number(asRecord(r).enqueued ?? 0) > 0 || Number(asRecord(r).shards ?? 0) > 0 },
+  { name: "sources.adapt-intervals", cron: "25 4 * * *", missed: "once", run: async () => await collectionOn() ? adaptIntervals() : {}, when: collectionEnabled },
   // X accounts quiet for three days: checked weekly so a renamed one is followed to its new handle (SocialData, paid per lookup).
-  { name: "sources.x-renames", cron: "55 4 * * 1", missed: "once", run: () => followXRenames(), when: collectionEnabled },
+  { name: "sources.x-renames", cron: "55 4 * * 1", missed: "once", run: async () => await collectionOn() ? followXRenames() : {}, when: collectionEnabled },
   // Icons are read from the sources' own sites, so they stop with collection.
-  { name: "sources.icons", cron: "40 4 * * *", missed: "once", run: () => refreshSourceIcons(), when: collectionEnabled },
+  { name: "sources.icons", cron: "40 4 * * *", missed: "once", run: async () => await collectionOn() ? refreshSourceIcons() : {}, when: collectionEnabled },
 ];
 
 export async function registerSchedules(boss: PgBoss, opts?: { autoTick?: boolean }): Promise<SchedulerHandle> {

@@ -103,7 +103,6 @@ export default function Members() {
     </div>
     <ReasonDialog
       open={!!toggle}
-      note={false}
       requireReason={false}
       danger={!toggle?.disabled}
       title={toggle ? `${toggle.disabled ? "恢复" : "停用"} ${toggle.name}？` : ""}

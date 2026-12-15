@@ -6,12 +6,14 @@ type CategoryKey = (typeof CATEGORIES)[number]["key"];
 
 /** 类别：筛选标签、分类 RSS 标题、日报栏目。 */
 export const CATEGORY_EN: Record<CategoryKey, { label: string; feedLabel: string; section: string }> = {
-  "ai-models": { label: "Models", feedLabel: "AI Models", section: "Model releases & updates" },
-  "ai-products": { label: "Products", feedLabel: "AI Products", section: "Product launches & updates" },
-  industry: { label: "Industry", feedLabel: "Industry News", section: "Industry news" },
-  paper: { label: "Papers", feedLabel: "Papers", section: "Research papers" },
-  tip: { label: "Tutorials", feedLabel: "Tutorials", section: "Tips & opinions" },
-  opinion: { label: "Opinion", feedLabel: "Opinion", section: "Tips & opinions" },
+  models: { label: "AI models", feedLabel: "AI models", section: "AI models" },
+  industry: { label: "Industry news", feedLabel: "Industry news", section: "Industry news" },
+  research: { label: "Research", feedLabel: "Research", section: "Research" },
+  opinion: { label: "Analysis", feedLabel: "Analysis", section: "Analysis" },
+  compute: { label: "Power and computing", feedLabel: "Power and computing", section: "Power and computing" },
+  applications: { label: "Applications", feedLabel: "Applications", section: "Applications" },
+  procurement: { label: "Procurement and grants", feedLabel: "Procurement and grants", section: "Procurement and grants" },
+  policy: { label: "Policy and standards", feedLabel: "Policy and standards", section: "Policy and standards" },
 };
 
 /** 标签（含 TAG_DISPLAY 里给读者看的短词）。 */

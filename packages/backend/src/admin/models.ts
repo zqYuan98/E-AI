@@ -4,7 +4,7 @@
 // new work only.
 import type { AdminModels, BeforeJson } from "@aihot/contracts/admin";
 import { sql } from "../db.ts";
-import { capabilities, capabilityAcceptsModel, fallbackModelFor, invalidateModelCache, modelSources, setModelOverride } from "../editorial/models.ts";
+import { capabilities, capabilityAcceptsModel, fallbackModelFor, modelSources, setModelOverride } from "../editorial/models.ts";
 import { z } from "zod";
 import { chatJson, MODELS, modelProvidersError, refreshStoredModels } from "../providers/llm.ts";
 import { cachedTokensSql, estimatedCharge, freshTokens, priceFor } from "../providers/prices.ts";

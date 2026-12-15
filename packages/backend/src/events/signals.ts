@@ -593,7 +593,7 @@ async function runGroupSignal(articleId: string, opts: SignalOptions): Promise<G
 
     // Tier 1: micro-batched ephemeral 256d INT8 embedding (never writes PG embeddings table).
     const text = signalText(a);
-    const vec = embeddingsAvailable()
+    const vec = (await embeddingsAvailable())
       ? await enqueueSignalEmbed(a.id, text, opts.embedWaitMs ?? 0, forceSolo)
       : null;
 

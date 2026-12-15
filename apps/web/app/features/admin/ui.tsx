@@ -276,6 +276,7 @@ export function ReasonDialog({
   description,
   confirmLabel = "确认",
   danger,
+  blocked = false,
   requireReason = true,
   children,
   onClose,
@@ -287,6 +288,7 @@ export function ReasonDialog({
   description?: ReactNode;
   confirmLabel?: string;
   danger?: boolean;
+  blocked?: boolean;
   requireReason?: boolean;
   children?: ReactNode;
   onClose: () => void;
@@ -317,7 +319,7 @@ export function ReasonDialog({
           className="sheet-panel sheet-centered relative w-full max-w-lg rounded-sheet bg-raised p-5 shadow-2xl ring-1 ring-line-strong"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (requireReason && !reason.trim()) return;
+            if (blocked || busy || (requireReason && !reason.trim())) return;
             const closed = await onSubmit(reason.trim());
             if (closed !== false) onClose();
           }}
@@ -334,7 +336,7 @@ export function ReasonDialog({
           )}
           <div className="mt-5 flex justify-end gap-2">
             <Button tone="ghost" onClick={onClose}>取消</Button>
-            <Button type="submit" tone={danger ? "danger" : "primary"} busy={busy} disabled={requireReason && !reason.trim()}>
+            <Button type="submit" tone={danger ? "danger" : "primary"} busy={busy} disabled={blocked || (requireReason && !reason.trim())}>
               {confirmLabel}
             </Button>
           </div>

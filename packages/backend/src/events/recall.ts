@@ -89,7 +89,7 @@ async function similarReports(
   if (pool.length === 0) return scores;
   const ids = [...new Set(pool.map((r) => r.article_id))];
   const texts = await reportTexts(ids);
-  if (!embeddingsAvailable()) {
+  if (!(await embeddingsAvailable())) {
     for (const [id, text] of texts) {
       const s = lexicalSimilarity(queryText, text);
       if (s >= LEXICAL_MIN) scores.set(id, s);
@@ -182,7 +182,7 @@ export async function recallSelectedBackground(
   if (candidates.length === 0) return [];
 
   const scores = new Map<string, number>();
-  if (!embeddingsAvailable()) {
+  if (!(await embeddingsAvailable())) {
     for (const c of candidates) {
       const s = lexicalSimilarity(queryText, c.text);
       if (s >= LEXICAL_MIN) scores.set(c.articleId, s);

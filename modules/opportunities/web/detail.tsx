@@ -19,9 +19,9 @@ export async function loader({ request, params }: { request: Request; params: { 
 }
 
 export function meta({ loaderData }: { loaderData?: OpportunityNoticeDetail }) {
-  if (!loaderData) return pageMeta({ title: "投标商机", path: "/opportunities" });
+  if (!loaderData) return pageMeta({ locale: "zh", title: "投标商机", path: "/opportunities" });
   const n = loaderData.notice;
-  return pageMeta({ title: n.title, description: [n.buyer, n.batch, `${n.itemCount} 个项目`].filter(Boolean).join(" · "), path: `/opportunities/${n.id}` });
+  return pageMeta({ locale: "zh", title: n.title, description: [n.buyer, n.batch, `${n.itemCount} 个项目`].filter(Boolean).join(" · "), path: `/opportunities/${n.id}` });
 }
 
 /** 有值才出现的一组“名称：值”。 */

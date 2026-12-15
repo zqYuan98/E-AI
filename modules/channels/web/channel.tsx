@@ -13,8 +13,8 @@ import { CHANNELS, categoryLabel, type ChannelDefinition, type ChannelKey, type 
 interface Loaded { key: ChannelKey; view: ChannelView; query: ChannelQuery; data: PoolResponse }
 
 export function meta({ data, location }: { data?: Loaded; location: { pathname: string } }) {
-  if (!data) return pageMeta({ title: "频道", path: location.pathname });
-  return pageMeta({ title: data.view.title, description: data.view.lead, path: CHANNELS[data.key].path });
+  if (!data) return pageMeta({ locale: "zh", title: "频道", path: location.pathname });
+  return pageMeta({ locale: "zh", title: data.view.title, description: data.view.lead, path: CHANNELS[data.key].path });
 }
 
 /** 频道收不止一类时，默认看全部这几类（category 为空）。 */

@@ -6,7 +6,7 @@ import { adminGet } from "../../lib/admin.server";
 import { useAdminAction } from "../../features/admin/action";
 import { bj, money, num } from "../../features/admin/format";
 import { AdminPage, Badge, Button, Card, DataTable, Empty, Field, FilterChips, Input, ReasonDialog, Select, Textarea } from "../../features/admin/ui";
-import { webModules } from "../../site-modules";
+import { Link } from "../../lib/link";
 
 
 

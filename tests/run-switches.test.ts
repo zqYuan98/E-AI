@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { z } from "zod";
 import { closeDb, sql } from "@aihot/backend/db";
-import { config } from "@aihot/backend/config";
 import { chatJson } from "@aihot/backend/providers/llm";
 import { BudgetExceededError } from "@aihot/backend/providers/receipts";
 import { collectionOn, modelCallsOn, ModelCallsPaused, runSwitchStatus, setRunSwitch } from "@aihot/backend/operations/switches";
@@ -30,12 +29,12 @@ test("paused model calls wait without reaching the provider; resumed ones run; t
     assert.equal((await ask("deepseek-flash", `resumed-${tag()}`)).data.ok, true);
     assert.equal(provider.hits(), 1);
 
-    config.modelCallsEnabled = false;
+    process.env.MODEL_CALLS_ENABLED = "false";
     try {
       await assert.rejects(setRunSwitch("models", true, "cannot", "test"), (e: Error & { statusCode?: number }) => e.statusCode === 400 && /MODEL_CALLS_ENABLED/.test(e.message));
       assert.equal(await modelCallsOn(), false);
     } finally {
-      config.modelCallsEnabled = true;
+      process.env.MODEL_CALLS_ENABLED = "true";
     }
     await assert.rejects(setRunSwitch("models", false, " ", "test"), /reason/);
     const audited = await sql<{ before: unknown; after: unknown }[]>`SELECT before, after FROM audit_log WHERE action = 'ops.switch' AND subject = 'switch:models' ORDER BY id`;

@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { ENGLISH } from "@aihot/contracts/english";
-import { CATEGORY_KEYS, toPublicApiCategory, type PublicApiCategoryKey } from "@aihot/contracts/taxonomy";
+import { PUBLIC_API_CATEGORY_KEYS, CATEGORY_KEYS, toPublicApiCategory, type PublicApiCategoryKey } from "@aihot/contracts/taxonomy";
 import type { TimelineFilters } from "@aihot/contracts/site";
 import { config } from "../config.ts";
 import { sql, type Db } from "../db.ts";
@@ -136,12 +136,13 @@ function forEachBit(mask: Uint32Array, words: number, fn: (slot: number) => void
 
 const isAsciiAlnumCode = (c: number) => (c >= 0x30 && c <= 0x39) || (c >= 0x61 && c <= 0x7a) || (c >= 0x41 && c <= 0x5a);
 
-function hasWordBoundedSubstring(haystack: string, term: string, asciiAlnum: boolean): boolean {
-  if (!asciiAlnum) return haystack.includes(term);
-  for (let from = 0; from <= haystack.length - term.length;) {
-    const pos = haystack.indexOf(term, from);
+function hasWordBoundedSubstring(haystack: Buffer, { bytes, asciiAlnum }: TermCheck): boolean {
+  if (!asciiAlnum) return haystack.includes(bytes);
+  for (let from = 0; from <= haystack.length - bytes.length;) {
+    const pos = haystack.indexOf(bytes, from);
     if (pos < 0) return false;
-    if (pos === 0 || !isAsciiAlnumCode(haystack.charCodeAt(pos - 1))) return true;
+    // A preceding non-ASCII character ends in a non-ASCII UTF-8 byte.
+    if (pos === 0 || !isAsciiAlnumCode(haystack[pos - 1]!)) return true;
     from = pos + 1;
   }
   return false;
@@ -149,9 +150,10 @@ function hasWordBoundedSubstring(haystack: string, term: string, asciiAlnum: boo
 
 const encodeTags = (tags: readonly string[] | null | undefined) => (tags?.length ? `\0${tags.join("\0")}\0` : "");
 const hasTag = (encoded: string, tag: string) => encoded.length > 0 && encoded.includes(`\0${tag}\0`);
-const compileTerms = (rawTerms: readonly string[]) => rawTerms.map((text) => ({
-  text, asciiAlnum: /^[a-z0-9]+$/.test(text), docRows: rowsForTerm(Buffer.from(text, "utf8"), DOC_ROWS2, DOC_ROWS3),
-}));
+const compileTerms = (rawTerms: readonly string[]) => rawTerms.map((text) => {
+  const bytes = Buffer.from(text);
+  return { text, bytes, asciiAlnum: /^[a-z0-9]+$/.test(text), docRows: rowsForTerm(bytes, DOC_ROWS2, DOC_ROWS3) };
+});
 type TermCheck = ReturnType<typeof compileTerms>[number];
 const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -184,7 +186,7 @@ interface SnapshotMeta {
   blockedArticles: Array<[string, string]>; recentPubSigs: Array<[string, string]>; recentEnSigs: Array<[string, string]>;
 }
 
-function poolSelectSql(withBody: boolean, whereClause: string): string {
+function poolSelectSql(whereClause: string): string {
   const enCols = ENGLISH
     ? ", et.en_lower AS en_title, et.original_of AS en_title_orig, et.allowed AS en_title_allowed, es.en_lower AS en_summary, es.original_of AS en_summary_orig, es.allowed AS en_summary_allowed"
     : "";
@@ -193,8 +195,8 @@ function poolSelectSql(withBody: boolean, whereClause: string): string {
     : "";
   return `SELECT d.slot, d.id, d.source_id, d.visibility, d.eligible, d.selected, d.seat, d.channel, d.category, d.tags, d.score,
     d.timeline_ms, d.sort_ms, d.pub_disc_ms, d.visible_after_ms, d.title_lower, d.title_zh_hash, d.summary_zh_hash, d.search_text,
-    (p.slot IS NOT NULL) AS has_pool, p.direct AS pool_direct, coalesce(p.has_body, 0) AS has_body${withBody ? ", b.body AS body" : ""}${enCols}
-    FROM docs d LEFT JOIN doc_pool p ON p.slot = d.slot${withBody ? " LEFT JOIN doc_bodies b ON b.slot = d.slot" : ""}${enJoins} ${whereClause}`;
+    (p.slot IS NOT NULL) AS has_pool, p.direct AS pool_direct, coalesce(p.has_body, 0) AS has_body${enCols}
+    FROM docs d LEFT JOIN doc_pool p ON p.slot = d.slot${enJoins} ${whereClause}`;
 }
 
 function prepareQueries(db: DatabaseSync) {
@@ -203,10 +205,12 @@ function prepareQueries(db: DatabaseSync) {
     getBodyBit: db.prepare("SELECT bits FROM body_bits WHERE row_id = ?"),
     getListedSingle: db.prepare("SELECT slot, id, search_text FROM docs WHERE slot = ?"),
     getListedBatch: db.prepare(`SELECT slot, id, search_text FROM docs WHERE slot IN (${BATCH_IN}) ORDER BY slot`),
-    getPoolSingle: db.prepare(poolSelectSql(false, "WHERE d.slot = ?")),
-    getPoolBatch: db.prepare(poolSelectSql(false, `WHERE d.slot IN (${BATCH_IN}) ORDER BY d.slot`)),
-    getPoolBodySingle: db.prepare(poolSelectSql(true, "WHERE d.slot = ?")),
-    getPoolBodyBatch: db.prepare(poolSelectSql(true, `WHERE d.slot IN (${BATCH_IN}) ORDER BY d.slot`)),
+    getPoolSingle: db.prepare(poolSelectSql("WHERE d.slot = ?")),
+    getPoolBatch: db.prepare(poolSelectSql(`WHERE d.slot IN (${BATCH_IN}) ORDER BY d.slot`)),
+    // Match relevance terms in SQLite without materializing article bodies as JavaScript strings.
+    getBodyMatches: db.prepare(`SELECT b.slot, t.key AS term FROM doc_bodies b CROSS JOIN json_each(?) t
+      WHERE b.slot IN (${BATCH_IN}) AND instr(b.body, t.value) > 0`),
+    getBodyBytes: db.prepare("SELECT CAST(body AS BLOB) AS body FROM doc_bodies WHERE slot = ?"),
     getDocMetaById: db.prepare("SELECT slot, pub_sig FROM docs WHERE id = ?"),
     getPoolBySlot: db.prepare("SELECT pool_sig FROM doc_pool WHERE slot = ?"),
     getOrphanPoolById: db.prepare("SELECT pool_sig FROM orphan_pool WHERE article_id = ?"),
@@ -217,13 +221,9 @@ function prepareQueries(db: DatabaseSync) {
   };
 }
 
-interface DiskCorpus {
+interface IndexSnapshot {
   db: DatabaseSync; stmts: ReturnType<typeof prepareQueries>; filePath: string | null; fileIno: number | null;
   refCount: number; closing: boolean; docNextSlot: number; docWords: number;
-  docFlags: Uint8Array; docChannel: Uint8Array; docCategory: Uint16Array; docSource: Uint16Array;
-  docTimelineMs: Float64Array; docSortMs: Float64Array; docPubDiscMs: Float64Array; docVisibleAfterMs: Float64Array;
-  categoryToCode: Map<string, number>; sourceToCode: Map<string, number>;
-  t1SourceFlag: Uint8Array; blockedSourceFlag: Uint8Array;
   snap: string; windowSince: Date; builtAtMs: number;
   pubCount: number; pubXor: bigint; pubMaxAt: Date; pubMaxIso: string;
   recentPubSigs: Map<string, bigint>; recentPubXor: bigint;
@@ -232,6 +232,13 @@ interface DiskCorpus {
   t1Sources: Set<string>; blockedSources: Set<string>; sourceCount: number; sourceXor: bigint;
   enCount: number; enXor: bigint; enMaxAt: Date; enMaxIso: string; englishCheckedAtMs: number;
   recentEnSigs: Map<string, bigint>; recentEnXor: bigint;
+}
+
+interface DiskCorpus extends IndexSnapshot {
+  docFlags: Uint8Array; docChannel: Uint8Array; docCategory: Uint16Array; docSource: Uint16Array;
+  docTimelineMs: Float64Array; docSortMs: Float64Array; docPubDiscMs: Float64Array; docVisibleAfterMs: Float64Array;
+  categoryToCode: Map<string, number>; sourceToCode: Map<string, number>;
+  t1SourceFlag: Uint8Array; blockedSourceFlag: Uint8Array;
   deltaPubs: Map<string, DocRow | null>; deltaPools: Map<string, { direct: string; body: string; poolSig: bigint } | null>;
   overriddenDocSlots: Set<number>; deltaEn: Map<string, DeltaEnEntry | null>;
   allowedOriginalsOverride: Set<string> | null;
@@ -249,7 +256,7 @@ function acquireHandle(h: DiskCorpus): DiskCorpus { h.refCount++; return h; }
 function releaseHandle(h: DiskCorpus): void {
   if (--h.refCount <= 0 && h.closing) { h.refCount = 0; try { h.db.close(); } catch { /* already closed */ } }
 }
-function closeHandle(h: DiskCorpus | null) {
+function closeHandle(h: IndexSnapshot | null) {
   if (!h || h.closing) return;
   h.closing = true;
   if (h.refCount <= 0) { try { h.db.close(); } catch { /* already closed */ } }
@@ -284,13 +291,36 @@ function syncSourceCodeFlags(c: Pick<DiskCorpus, "sourceToCode" | "t1Sources" | 
   for (const id of c.blockedSources) { const code = c.sourceToCode.get(id); if (code !== undefined) c.blockedSourceFlag[code] = 1; }
 }
 
-function openSqliteCorpus(db: DatabaseSync, filePath: string | null, fileIno: number | null): DiskCorpus | null {
+// The maintainer needs the snapshot and schema checks, but never the per-document search arrays.
+function openSnapshot(db: DatabaseSync, filePath: string | null, fileIno: number | null): IndexSnapshot | null {
   try {
     const row = db.prepare("SELECT json FROM meta WHERE id = 1").get() as { json: string } | undefined;
     if (!row) return null;
     const m = JSON.parse(row.json) as SnapshotMeta;
     if (m.schemaVersion !== SCHEMA_VERSION || m.englishEnabled !== Boolean(ENGLISH)) return null;
     const n = m.docNextSlot;
+    const recentPub = toSigMap(m.recentPubSigs), recentEn = toSigMap(m.recentEnSigs), blocked = toSigMap(m.blockedArticles);
+    return {
+      db, stmts: prepareQueries(db), filePath, fileIno, refCount: 0, closing: false,
+      docNextSlot: n, docWords: Math.ceil(n / 32),
+      snap: m.snap, windowSince: new Date(m.windowSinceMs), builtAtMs: m.builtAtMs,
+      pubCount: m.pubCount, pubXor: BigInt(m.pubXor), pubMaxAt: new Date(m.pubMaxMs), pubMaxIso: m.pubMaxIso,
+      recentPubSigs: recentPub.map, recentPubXor: recentPub.xor,
+      poolCount: m.poolCount, poolXor: BigInt(m.poolXor),
+      blockedArticles: blocked.map, blockedXor: BigInt(m.blockedXor),
+      t1Sources: new Set(m.t1Sources), blockedSources: new Set(m.blockedSources),
+      sourceCount: m.sourceCount, sourceXor: BigInt(m.sourceXor),
+      enCount: m.enCount, enXor: BigInt(m.enXor), enMaxAt: new Date(m.enMaxMs), enMaxIso: m.enMaxIso,
+      englishCheckedAtMs: Date.now(), recentEnSigs: recentEn.map, recentEnXor: recentEn.xor,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function loadCorpus(snapshot: IndexSnapshot): DiskCorpus {
+  const { db, docNextSlot: n } = snapshot;
+  try {
     const docFlags = new Uint8Array(n), docChannel = new Uint8Array(n);
     const docCategory = new Uint16Array(n), docSource = new Uint16Array(n);
     const docTimelineMs = new Float64Array(n), docSortMs = new Float64Array(n);
@@ -323,32 +353,22 @@ function openSqliteCorpus(db: DatabaseSync, filePath: string | null, fileIno: nu
       docVisibleAfterMs[s] = r.visible_after_ms === null ? (r.selected ? Infinity : -Infinity) : r.visible_after_ms;
     }
 
-    const recentPub = toSigMap(m.recentPubSigs), recentEn = toSigMap(m.recentEnSigs), blocked = toSigMap(m.blockedArticles);
     const corpus: DiskCorpus = {
-      db, stmts: prepareQueries(db), filePath, fileIno, refCount: 0, closing: false,
-      docNextSlot: n, docWords: Math.ceil(n / 32),
+      ...snapshot,
       docFlags, docChannel, docCategory, docSource, docTimelineMs, docSortMs, docPubDiscMs, docVisibleAfterMs,
       categoryToCode, sourceToCode, t1SourceFlag: new Uint8Array(sourceToCode.size), blockedSourceFlag: new Uint8Array(sourceToCode.size),
-      snap: m.snap, windowSince: new Date(m.windowSinceMs), builtAtMs: m.builtAtMs,
-      pubCount: m.pubCount, pubXor: BigInt(m.pubXor), pubMaxAt: new Date(m.pubMaxMs), pubMaxIso: m.pubMaxIso,
-      recentPubSigs: recentPub.map, recentPubXor: recentPub.xor,
-      poolCount: m.poolCount, poolXor: BigInt(m.poolXor),
-      blockedArticles: blocked.map, blockedXor: BigInt(m.blockedXor),
-      t1Sources: new Set(m.t1Sources), blockedSources: new Set(m.blockedSources),
-      sourceCount: m.sourceCount, sourceXor: BigInt(m.sourceXor),
-      enCount: m.enCount, enXor: BigInt(m.enXor), enMaxAt: new Date(m.enMaxMs), enMaxIso: m.enMaxIso,
-      englishCheckedAtMs: Date.now(), recentEnSigs: recentEn.map, recentEnXor: recentEn.xor,
       deltaPubs: new Map(), deltaPools: new Map(), overriddenDocSlots: new Set(),
       deltaEn: new Map(), allowedOriginalsOverride: null,
     };
     syncSourceCodeFlags(corpus);
     return corpus;
-  } catch {
-    return null;
+  } catch (error) {
+    closeHandle(snapshot);
+    throw error;
   }
 }
 
-function openReadOnlyDiskFile(filePath: string): DiskCorpus | null {
+function openReadOnlyDiskFile(filePath: string): IndexSnapshot | null {
   let st;
   try { st = statSync(filePath); } catch { return null; }
   if (!st.isFile()) return null;
@@ -357,7 +377,7 @@ function openReadOnlyDiskFile(filePath: string): DiskCorpus | null {
     db = new DatabaseSync(filePath, { readOnly: true });
     // Keep per-process SQLite cache tiny (2 MiB); OS page cache shares the file across processes.
     db.exec("PRAGMA mmap_size = 0; PRAGMA cache_size = -2000;");
-    const handle = openSqliteCorpus(db, filePath, st.ino);
+    const handle = openSnapshot(db, filePath, st.ino);
     if (!handle) { db.close(); return null; }
     return handle;
   } catch {
@@ -373,9 +393,10 @@ function tryReloadDiskIndex(): DiskCorpus | null {
   if (active && active.filePath === target && active.fileIno === st.ino) return active;
   const opened = openReadOnlyDiskFile(target);
   if (!opened) return active;
-  closeHandle(active);
-  active = opened;
-  return opened;
+  const previous = active;
+  try { active = loadCorpus(opened); } catch { return previous; }
+  closeHandle(previous);
+  return active;
 }
 
 function pruneOrphanTempFiles(dir: string) {
@@ -562,7 +583,7 @@ async function queryWatermarks(tx: Db, windowSince: Date, pubAfter?: Date, enAft
   return wm!;
 }
 
-async function buildSqliteFromTx(tx: Db, snap: string, dbNow: Date, persistToDisk: boolean): Promise<DiskCorpus> {
+async function buildSqliteFromTx(tx: Db, snap: string, dbNow: Date, persistToDisk: boolean): Promise<IndexSnapshot> {
   const dir = persistToDisk ? searchIndexDir() : null;
   const tmpPath = dir ? path.join(dir, `.build.${process.pid}.${randomBytes(6).toString("hex")}.sqlite`) : null;
   if (dir) mkdirSync(dir, { recursive: true });
@@ -662,7 +683,7 @@ async function buildSqliteFromTx(tx: Db, snap: string, dbNow: Date, persistToDis
       if (!opened) throw new Error("failed to reopen newly built search index");
       return opened;
     }
-    const memHandle = openSqliteCorpus(writer.db, null, null);
+    const memHandle = openSnapshot(writer.db, null, null);
     if (!memHandle) throw new Error("failed to open in-memory search index");
     return memHandle;
   } catch (err) {
@@ -793,7 +814,7 @@ async function applyPubAndPoolIds(tx: Db, c: DiskCorpus, ids: string[]) {
 const NEEDS_DISK_REBUILD = Symbol("NEEDS_DISK_REBUILD");
 
 async function rebuildInMemoryAndSwap(tx: Db, snap: string, dbNow: Date): Promise<DiskCorpus> {
-  const rebuilt = await buildSqliteFromTx(tx, snap, dbNow, false);
+  const rebuilt = loadCorpus(await buildSqliteFromTx(tx, snap, dbNow, false));
   closeHandle(active);
   active = rebuilt;
   return rebuilt;
@@ -810,7 +831,7 @@ async function rebuildDiskSerialized(beforeIno: number | null): Promise<{ corpus
       if (reloaded && reloaded.fileIno !== null && reloaded.fileIno !== beforeIno) return { corpus: reloaded, builtBySelf: false };
       const [snapRow] = await tx<{ snap: string; db_now: Date }[]>`
         SELECT pg_current_snapshot()::text AS snap, now() AS db_now, (SELECT 1 FROM pool_search LIMIT 1) AS probe`;
-      const rebuilt = await buildSqliteFromTx(tx, snapRow!.snap, snapRow!.db_now, true);
+      const rebuilt = loadCorpus(await buildSqliteFromTx(tx, snapRow!.snap, snapRow!.db_now, true));
       closeHandle(active);
       active = rebuilt;
       return { corpus: rebuilt, builtBySelf: true };
@@ -1115,18 +1136,22 @@ const isSeatedAt = (p: DocRow, nowMs: number) => p.visibility === "public" && p.
 const compareTimeDesc = (a: { timeline_ms: number; id: string }, b: { timeline_ms: number; id: string }) =>
   (b.timeline_ms !== a.timeline_ms ? b.timeline_ms - a.timeline_ms : (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 
-function matchesTimelineFilters(t1: ReadonlySet<string>, pub: DocRow, f: TimelineFilters): boolean {
+type SearchFilters = TimelineFilters & { categories?: readonly string[] | null };
+
+function matchesTimelineFilters(t1: ReadonlySet<string>, pub: DocRow, f: SearchFilters): boolean {
   if (f.channel && f.channel !== "all") {
     if (f.channel === "firstParty") { if (!t1.has(pub.source_id)) return false; }
     else if (pub.channel !== f.channel) return false;
   }
-  return (!f.category || pub.category === f.category) && (!f.tag || hasTag(pub.tags, f.tag));
+  return (!f.category || pub.category === f.category) && (!f.categories?.length || (pub.category !== null && f.categories.includes(pub.category))) && (!f.tag || hasTag(pub.tags, f.tag));
 }
 
-function makeSlotFilter(c: DiskCorpus, f: TimelineFilters, nowMs: number, requirePool: boolean): (slot: number) => boolean {
+function makeSlotFilter(c: DiskCorpus, f: SearchFilters, nowMs: number, requirePool: boolean): (slot: number) => boolean {
   const ch = f.channel && f.channel !== "all" ? f.channel : null;
   const catCode = f.category ? (c.categoryToCode.get(f.category) ?? -1) : 0;
+  const codes = f.categories?.length ? new Set(f.categories.map((key) => c.categoryToCode.get(key) ?? -1)) : null;
   return (s: number) => {
+    if (codes && !codes.has(c.docCategory[s]!)) return false;
     if (!isListedSlot(c, s, nowMs) || (requirePool && !(c.docFlags[s]! & FLAG_HAS_POOL))) return false;
     if (ch !== null) {
       if (ch === "firstParty") { if (!c.t1SourceFlag[c.docSource[s]!]) return false; }
@@ -1136,13 +1161,17 @@ function makeSlotFilter(c: DiskCorpus, f: TimelineFilters, nowMs: number, requir
   };
 }
 
-function fetchSlotChunk<T>(batchStmt: StatementSync, singleStmt: StatementSync, slots: readonly number[], start: number, count: number): T[] {
-  if (count <= 0) return [];
-  if (count === 1) { const row = singleStmt.get(slots[start]!) as T | undefined; return row ? [row] : []; }
+function slotBatchArgs(slots: readonly number[], start: number, count: number): number[] {
   const args = new Array<number>(BATCH_SIZE);
   for (let i = 0; i < count; i++) args[i] = slots[start + i]!;
   for (let i = count; i < BATCH_SIZE; i++) args[i] = -1;
-  return batchStmt.all(...args) as T[];
+  return args;
+}
+
+function fetchSlotChunk<T>(batchStmt: StatementSync, singleStmt: StatementSync, slots: readonly number[], start: number, count: number): T[] {
+  if (count <= 0) return [];
+  if (count === 1) { const row = singleStmt.get(slots[start]!) as T | undefined; return row ? [row] : []; }
+  return batchStmt.all(...slotBatchArgs(slots, start, count)) as T[];
 }
 
 function createChunkedReader<T>(slots: readonly number[], loadChunk: (start: number, count: number) => T[], shouldStop?: (nextSlot: number) => boolean) {
@@ -1216,7 +1245,7 @@ export async function searchListedBySubstrings(
 
 export async function searchPoolIds(
   db: Db,
-  opts: { terms: readonly string[]; entityTag: string | null; tab: "time" | "relevance"; filters: TimelineFilters; now: Date; offset: number; limit: number; cap: number },
+  opts: { terms: readonly string[]; entityTag: string | null; tab: "time" | "relevance"; filters: SearchFilters; now: Date; offset: number; limit: number; cap: number },
 ): Promise<{ ids: string[]; total: number }> {
   const c = acquireHandle(await syncCorpus(db));
   try { return await searchPoolCorpus(c, opts); } finally { releaseHandle(c); }
@@ -1260,7 +1289,7 @@ async function searchPoolCorpus(c: DiskCorpus, opts: Parameters<typeof searchPoo
   }
 
   const scored: Array<{ id: string; rel: number; tie: number; timelineAtMs: number }> = [];
-  const evaluate = (pub: DocRow, checkBody: boolean) => {
+  const evaluate = (pub: DocRow, bodyMatches?: readonly number[]) => {
     if (opts.filters.tag && !hasTag(pub.tags, opts.filters.tag)) return;
     const hasSubject = opts.entityTag !== null && hasTag(pub.tags, opts.entityTag);
     if (pub.has_pool !== 1 && !hasSubject) return;
@@ -1269,10 +1298,9 @@ async function searchPoolCorpus(c: DiskCorpus, opts: Parameters<typeof searchPoo
     let allMatched = pub.has_pool === 1, partScore = 0;
     if (pub.has_pool === 1) {
       const directText = pub.pool_direct ?? pub.search_text;
-      const body = checkBody && pub.has_body === 1 && pub.body ? pub.body : "";
-      for (const { text } of compiled) {
+      for (const [i, { text }] of compiled.entries()) {
         const inDirect = directText.includes(text) || Boolean(enTitle?.includes(text)) || Boolean(enSummary?.includes(text));
-        const inBody = body.length > 0 && body.includes(text);
+        const inBody = bodyMatches?.includes(i) || pub.body?.includes(text);
         if (!inDirect && !inBody) { allMatched = false; break; }
         if (inDirect) partScore += 3;
         if (inBody) partScore += 1;
@@ -1293,25 +1321,34 @@ async function searchPoolCorpus(c: DiskCorpus, opts: Parameters<typeof searchPoo
     else noBodySlots.push(s);
   }
   let scanned = 0;
+  const termsJson = JSON.stringify(opts.terms);
   for (const [list, withBody] of [[noBodySlots, false], [withBodySlots, true]] as const) {
-    const batchStmt = withBody ? c.stmts.getPoolBodyBatch : c.stmts.getPoolBatch;
-    const singleStmt = withBody ? c.stmts.getPoolBodySingle : c.stmts.getPoolSingle;
     for (let i = 0; i < list.length; i += BATCH_SIZE) {
       if (scanned >= YIELD_EVERY_ROWS) { scanned = 0; await yieldToEventLoop(); }
       const n = Math.min(BATCH_SIZE, list.length - i);
-      for (const row of fetchSlotChunk<DocRow>(batchStmt, singleStmt, list, i, n)) evaluate(row, withBody);
+      const matches = new Map<number, number[]>();
+      if (withBody) {
+        for (const { slot, term } of c.stmts.getBodyMatches.iterate(termsJson, ...slotBatchArgs(list, i, n)) as Iterable<{ slot: number; term: number }>) {
+          const existing = matches.get(slot);
+          if (existing) existing.push(term);
+          else matches.set(slot, [term]);
+        }
+      }
+      for (const row of fetchSlotChunk<DocRow>(c.stmts.getPoolBatch, c.stmts.getPoolSingle, list, i, n)) {
+        evaluate(row, matches.get(row.slot!));
+      }
       scanned += n;
     }
   }
   for (const pub of ov.deltas) {
-    if (isListedAt(pub, nowMs) && matchesTimelineFilters(ov.t1Sources, pub, opts.filters)) evaluate(pub, true);
+    if (isListedAt(pub, nowMs) && matchesTimelineFilters(ov.t1Sources, pub, opts.filters)) evaluate(pub);
   }
   scored.sort((a, b) => b.rel - a.rel || b.tie - a.tie || b.timelineAtMs - a.timelineAtMs || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
   return { ids: scored.slice(opts.offset, opts.offset + opts.limit).map((s) => s.id), total: Math.min(scored.length, opts.cap) };
 }
 
 const PUBLIC_CATEGORY_MAP = new Map<PublicApiCategoryKey, ReadonlySet<string>>(
-  (["ai-models", "ai-products", "industry", "paper", "tip", "opinion"] as const).map((pubCat) => [
+  PUBLIC_API_CATEGORY_KEYS.map((pubCat) => [
     pubCat, new Set(CATEGORY_KEYS.filter((k) => toPublicApiCategory(k) === pubCat)),
   ]),
 );
@@ -1358,11 +1395,21 @@ async function searchV1Corpus(c: DiskCorpus, opts: Parameters<typeof searchV1Ids
     if (opts.after && (sortMs > opts.after.a || (sortMs === opts.after.a && pub.id >= opts.after.i))) return false;
     const enTitle = resolveEn(c, ov.enOverrides, ov.allowedOverride, pub.title_zh_hash, pub.en_title, pub.en_title_orig, pub.en_title_allowed);
     const enSummary = resolveEn(c, ov.enOverrides, ov.allowedOverride, pub.summary_zh_hash, pub.en_summary, pub.en_summary_orig, pub.en_summary_allowed);
-    const body = pub.has_pool === 1 && pub.has_body === 1 && pub.body ? pub.body : "";
+    let body: Buffer | undefined;
     for (const term of compiled) {
-      const ok = pub.search_text.includes(term.text) || Boolean(enTitle?.includes(term.text)) || Boolean(enSummary?.includes(term.text))
-        || (body.length > 0 && hasWordBoundedSubstring(body, term.text, term.asciiAlnum));
-      if (!ok) return false;
+      if (pub.search_text.includes(term.text) || enTitle?.includes(term.text) || enSummary?.includes(term.text)) continue;
+      if (!body) {
+        if (pub.body) {
+          body = Buffer.from(pub.body);
+        } else {
+          const slot = pub.slot;
+          if (slot === undefined || pub.has_body !== 1 || !anyBodyMask || !(anyBodyMask[slot >>> 5]! & (1 << (slot & 31)))) return false;
+          const row = c.stmts.getBodyBytes.get(slot) as { body: Uint8Array } | undefined;
+          if (!row) return false;
+          body = Buffer.from(row.body.buffer, row.body.byteOffset, row.body.byteLength);
+        }
+      }
+      if (!hasWordBoundedSubstring(body, term)) return false;
     }
     return true;
   };
@@ -1372,18 +1419,7 @@ async function searchV1Corpus(c: DiskCorpus, opts: Parameters<typeof searchV1Ids
   const nextBase = createChunkedReader<{ pub: DocRow; sortMs: number }>(
     baseSlots,
     (start, n) => {
-      let needBody = false;
-      if (anyBodyMask) {
-        for (let k = 0; k < n; k++) {
-          const sl = baseSlots[start + k]!;
-          if ((c.docFlags[sl]! & FLAG_HAS_BODY) && (anyBodyMask[sl >>> 5]! & (1 << (sl & 31)))) { needBody = true; break; }
-        }
-      }
-      const rows = fetchSlotChunk<DocRow>(
-        needBody ? c.stmts.getPoolBodyBatch : c.stmts.getPoolBatch,
-        needBody ? c.stmts.getPoolBodySingle : c.stmts.getPoolSingle,
-        baseSlots, start, n,
-      );
+      const rows = fetchSlotChunk<DocRow>(c.stmts.getPoolBatch, c.stmts.getPoolSingle, baseSlots, start, n);
       if (naturalOrder) return rows.map((pub) => ({ pub, sortMs: pub.timeline_ms }));
       const bySlot = new Map<number, DocRow>();
       for (const r of rows) bySlot.set(r.slot!, r);
@@ -1421,15 +1457,15 @@ export async function refreshDiskSearchIndex(
   if (isEphemeralDb(sql)) return { rebuilt: false, docs: 0 };
   const deadline = Date.now() + BUILD_LOCK_MAX_WAIT_MS;
   for (;;) {
-    let existing: DiskCorpus | null = null;
+    let existing: IndexSnapshot | null = null;
     try {
       const outcome = await sql.begin("isolation level repeatable read read only", async (tx) => {
         const [lk] = await tx<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext(${buildLockKey()})) AS ok`;
         if (!lk?.ok) return null;
-        existing = openReadOnlyDiskFile(currentIndexPath());
+        if (!options.force) existing = openReadOnlyDiskFile(currentIndexPath());
         const [snapRow] = await tx<{ snap: string; db_now: Date }[]>`
           SELECT pg_current_snapshot()::text AS snap, now() AS db_now, (SELECT 1 FROM pool_search LIMIT 1) AS probe`;
-        if (existing && !options.force) {
+        if (existing) {
           if (existing.snap === snapRow!.snap) return { rebuilt: false, docs: existing.pubCount };
           const wm = await queryWatermarks(tx, existing.windowSince, existing.pubMaxAt, existing.enMaxAt);
           const pubSame = (wm.pub_max?.toISOString() ?? "") === existing.pubMaxIso
@@ -1527,8 +1563,9 @@ export async function createCorpusFromRowsForTest(
   } finally {
     writer.db.close();
   }
-  const reader = openReadOnlyDiskFile(filePath);
-  if (!reader) throw new Error("failed to open test search index");
+  const snapshot = openReadOnlyDiskFile(filePath);
+  if (!snapshot) throw new Error("failed to open test search index");
+  const reader = loadCorpus(snapshot);
   return {
     filePath, fileBytes: statSync(filePath).size,
     pool: (opts: Parameters<typeof searchPoolIds>[1]) => searchPoolCorpus(reader, opts),
@@ -1539,8 +1576,9 @@ export async function createCorpusFromRowsForTest(
 
 /** Open an already-built disk search index file read-only (for multi-process memory benchmarks). */
 export function openCorpusFromDiskForTest(filePath: string) {
-  const reader = openReadOnlyDiskFile(filePath);
-  if (!reader) throw new Error(`failed to open disk search index at ${filePath}`);
+  const snapshot = openReadOnlyDiskFile(filePath);
+  if (!snapshot) throw new Error(`failed to open disk search index at ${filePath}`);
+  const reader = loadCorpus(snapshot);
   return {
     pool: (opts: Parameters<typeof searchPoolIds>[1]) => searchPoolCorpus(reader, opts),
     v1: (opts: Parameters<typeof searchV1Ids>[1]) => searchV1Corpus(reader, opts),

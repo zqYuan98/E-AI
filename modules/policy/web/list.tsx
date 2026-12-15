@@ -23,7 +23,7 @@ export async function loader({ request }: { request: Request }) {
 }
 
 export function meta() {
-  return pageMeta({ title: "政策规划库", description: `${SITE.name} 整理的国家部委、国家电网、南方电网与发电集团的规划、方案和政策文件：文号、目标指标、重点任务与人工智能条款，均可回查原文。`, path: "/policy" });
+  return pageMeta({ locale: "zh", title: "政策规划库", description: `${SITE.name} 整理的国家部委、国家电网、南方电网与发电集团的规划、方案和政策文件：文号、目标指标、重点任务与人工智能条款，均可回查原文。`, path: "/policy" });
 }
 
 function Chips({ name, options }: { name: (typeof KEYS)[number]; options: Array<[string | null, string]> }) {

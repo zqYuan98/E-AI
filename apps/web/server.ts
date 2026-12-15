@@ -202,6 +202,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, cache: SsrCache
   const raw = req.url ?? "/";
   if (ACCESS) {
     privateResponse(res);
+    delete req.headers["if-none-match"];
+    delete req.headers["if-modified-since"];
     const page = pageTarget(raw, req.headers.host);
     if (!page) return rejectPage(req, res, 400);
     const resource = !page.data && publicAssets.has(page.path) && (req.method === "GET" || req.method === "HEAD");

@@ -6,7 +6,7 @@ import { REPLACEABLE_SOURCE_KINDS, type AdminSource, type AdminSourceDetail, typ
 import { adminGet } from "../../lib/admin.server";
 import { useAdminAction } from "../../features/admin/action";
 import { bj, duration, num } from "../../features/admin/format";
-import { HEALTH_LABEL, KIND_LABEL, MODE_LABEL, RUN_STATUS_LABEL, SOURCE_FIELD_LABEL, TIER_LABEL, VISIBILITY_LABEL } from "../../features/admin/labels";
+import { SELECTION_CLASS_LABEL, HEALTH_LABEL, KIND_LABEL, MODE_LABEL, RUN_STATUS_LABEL, SOURCE_FIELD_LABEL, TIER_LABEL, VISIBILITY_LABEL } from "../../features/admin/labels";
 import { AdminPage, Badge, Button, Card, DataTable, Dot, Empty, Field, healthTone, Input, Json, KV, ReasonDialog, Select, Stat, Textarea, Time } from "../../features/admin/ui";
 import { Link } from "../../lib/link";
 
@@ -315,7 +315,6 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
                   render: (r) => (
                     <span className="inline-flex gap-1">
                       <Badge tone={r.status === "ok" ? "ok" : r.status === "failed" ? "bad" : "muted"} title={r.error ?? r.status}>{RUN_STATUS_LABEL[r.status] ?? r.status}</Badge>
-                      {!!r.detail?.presentationFailures?.length && <Badge tone="warn" title={r.detail.presentationFailures.map(f => `${f.url}: ${f.error}`).join("\n")}>正文展示待处理 {r.detail.presentationFailures.length}</Badge>}
                       {!!r.detail?.dropped && <Badge tone="bad" title="有一段更早的帖子没能读完，其中的内容可能漏采">可能漏采</Badge>}
                       {!r.detail?.dropped && !!r.detail?.backlog && <Badge tone="warn" title="帖子多于一轮能读的页数，余下的在后面几轮接着读">续读 {r.detail.backlog} 段</Badge>}
                     </span>

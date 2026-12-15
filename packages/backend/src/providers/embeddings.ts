@@ -15,6 +15,8 @@ import {
 import { z } from "zod";
 import { rejectConnectFailure } from "./llm.ts";
 import { credential, modelCallsEnabled } from "../config.ts";
+import { ModelCallsPaused, modelCallsOn } from "../operations/switches.ts";
+import { open } from "../lib/secret-box.ts";
 import { sql } from "../db.ts";
 import { sha256 } from "../lib/ids.ts";
 import { assertAccepted, completeReceipt, ModelOutputError, ModelUnavailableError, paidRequest, rejectReceivedResponse } from "./receipts.ts";
@@ -25,22 +27,57 @@ const own = !!credential("models", "EMBEDDING_API_KEY");
 export const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || (own ? "text-embedding-3-small" : "text-embedding-v4");
 /** Requested dimensions, when the provider takes the parameter (0 leaves it to the model). */
 export const EMBEDDING_DIMS = Number(process.env.EMBEDDING_DIMS ?? (own ? 0 : 256));
-const SERVICE = own ? "embedding" : "dashscope";
-/** A vector of the configured size; a stored one of another size (EMBEDDING_DIMS changed) is computed again. */
-const VECTOR = EMBEDDING_DIMS > 0 ? z.array(z.number()).length(EMBEDDING_DIMS) : z.array(z.number()).min(1);
+export interface EmbeddingService {
+  source: "env" | "admin";
+  service: string;
+  model: string;
+  /** Requested dimensions (0 leaves the size to the model). */
+  dims: number;
+  baseUrl: string;
+  apiKey: string;
+}
 
-/** Embeddings are paid model calls: MODEL_CALLS_ENABLED=false switches them off like every other call. */
-export function embeddingsAvailable(): boolean {
-  return modelCallsEnabled() && !!(credential("models", "EMBEDDING_API_KEY") ?? credential("models", "DASHSCOPE_API_KEY"));
+/** The admin page's service as stored (settings `embedding.service`); the key sealed for the purpose `embedding`. */
+export interface StoredEmbedding { baseUrl: string; model: string; dims: number; keyEnc: string; keyHint: string; enabled: boolean; updatedBy: string }
+export const EMBEDDING_SETTING = "embedding.service";
+export const EMBEDDING_PURPOSE = "embedding-service";
+let stored: { at: number; value: StoredEmbedding | null } | null = null;
+export const invalidateEmbeddingService = () => { stored = null; };
+
+async function storedService(): Promise<StoredEmbedding | null> {
+  if (stored && Date.now() - stored.at < 30_000) return stored.value;
+  const [row] = await sql<{ value: StoredEmbedding }[]>`SELECT value FROM settings WHERE key = ${EMBEDDING_SETTING}`;
+  stored = { at: Date.now(), value: row?.value ?? null };
+  return stored.value;
+}
+
+/** The service in use: the environment's when it has a key (the deployment decides), else the admin page's, else none. */
+export async function embeddingService(): Promise<EmbeddingService | null> {
+  const ownKey = credential("models", "EMBEDDING_API_KEY");
+  if (ownKey) return { source: "env", service: "embedding", model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS, baseUrl: credential("models", "EMBEDDING_BASE_URL") ?? "https://api.openai.com/v1", apiKey: ownKey };
+  const dashscope = credential("models", "DASHSCOPE_API_KEY");
+  if (dashscope) return { source: "env", service: "dashscope", model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS, baseUrl: credential("models", "DASHSCOPE_BASE_URL") ?? "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKey: dashscope };
+  const s = await storedService();
+  const secret = credential("auth", "SESSION_SECRET");
+  const apiKey = s?.enabled && secret ? open(s.keyEnc, secret, EMBEDDING_PURPOSE) : null;
+  return s && apiKey ? { source: "admin", service: "embedding", model: s.model, dims: s.dims, baseUrl: s.baseUrl, apiKey } : null;
+}
+
+/** A vector of the configured size; a stored one of another size (the size changed) is computed again. */
+const vectorOf = (dims: number) => (dims > 0 ? z.array(z.number()).length(dims) : z.array(z.number()).min(1));
+
+/** Embeddings are paid model calls: off with MODEL_CALLS_ENABLED=false or paused on the admin page, like every other call. */
+export async function embeddingsAvailable(): Promise<boolean> {
+  return (await modelCallsOn()) && !!(await embeddingService());
 }
 
 /** Null vectors: the receipt of a batch already stored, which keeps none. */
-async function embedBatch(texts: string[], subject: string, attemptTag?: string): Promise<{ vectors: number[][] | null; receiptId: number }> {
+async function embedBatch(svc: EmbeddingService, texts: string[], subject: string, attemptTag?: string, purpose = "embedding"): Promise<{ vectors: number[][] | null; receiptId: number }> {
   if (!modelCallsEnabled()) throw new ModelUnavailableError("Model calls are disabled (MODEL_CALLS_ENABLED=false)");
-  const base = own ? credential("models", "EMBEDDING_BASE_URL") ?? "https://api.openai.com/v1" : credential("models", "DASHSCOPE_BASE_URL") ?? "https://dashscope.aliyuncs.com/compatible-mode/v1";
-  const key = own ? credential("models", "EMBEDDING_API_KEY") : credential("models", "DASHSCOPE_API_KEY");
-  if (!key) throw new ModelUnavailableError("EMBEDDING_API_KEY (or DASHSCOPE_API_KEY) missing");
-  const request = { service: SERVICE, model: EMBEDDING_MODEL, purpose: "embedding", subject, identity: { model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS, texts: texts.map((t) => sha256(t)) }, requestSummary: { count: texts.length }, attemptTag };
+  if (!(await modelCallsOn())) throw new ModelCallsPaused();
+  const { service: SERVICE, model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS, baseUrl: base, apiKey: key } = svc;
+  const VECTOR = vectorOf(EMBEDDING_DIMS);
+  const request = { service: SERVICE, model: EMBEDDING_MODEL, purpose, subject, identity: { model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS, texts: texts.map((t) => sha256(t)) }, requestSummary: { count: texts.length }, attemptTag };
   const call = async () => {
     const res = await fetch(`${base.replace(/\/$/, "")}/embeddings`, {
       method: "POST",
@@ -90,7 +127,7 @@ function storedLegacyVector(data: Buffer | null): number[] | null {
   return vector;
 }
 
-function validInt8(vec: Int8Vector | null): vec is Int8Vector {
+function validInt8(EMBEDDING_DIMS: number, vec: Int8Vector | null): vec is Int8Vector {
   if (!vec || vec.data.length === 0) return false;
   return EMBEDDING_DIMS === 0 || vec.data.length === EMBEDDING_DIMS;
 }
@@ -99,7 +136,9 @@ function validInt8(vec: Int8Vector | null): vec is Int8Vector {
  * The stored, usable quantized vectors of these editorial items, found by text hash and model.
  * Reads inline `vec_i8` first and falls back to legacy `vector` during Release 1 coexistence.
  */
-async function storedInt8Vectors(items: Array<{ id: string }>, hashes: Map<string, string>): Promise<Map<string, Int8Vector>> {
+async function storedInt8Vectors(svc: EmbeddingService, items: Array<{ id: string }>, hashes: Map<string, string>): Promise<Map<string, Int8Vector>> {
+  const { model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS } = svc;
+  const VECTOR = vectorOf(svc.dims);
   const ids = items.map((i) => i.id);
   const uniqueHashes = [...new Set(ids.map((id) => hashes.get(id)!))];
   const rows = await sql<{ ref_id: string; text_hash: string; vec_i8: Buffer | null; vector: Buffer | null }[]>`
@@ -113,7 +152,7 @@ async function storedInt8Vectors(items: Array<{ id: string }>, hashes: Map<strin
   const byText = new Map<string, Int8Vector>();
   for (const row of rows) {
     let vec = decodeInt8Vector(row.vec_i8);
-    if (!validInt8(vec)) {
+    if (!validInt8(svc.dims, vec)) {
       let legacy = storedLegacyVector(row.vector);
       if (
         legacy
@@ -127,7 +166,7 @@ async function storedInt8Vectors(items: Array<{ id: string }>, hashes: Map<strin
       }
       if (!legacy || !VECTOR.safeParse(legacy).success) continue;
       vec = decodeInt8Vector(encodeInt8Vector(legacy));
-      if (!validInt8(vec)) continue;
+      if (!validInt8(svc.dims, vec)) continue;
     }
     if (row.text_hash === hashes.get(row.ref_id)) ownMap.set(row.ref_id, vec);
     if (!byText.has(row.text_hash)) byText.set(row.text_hash, vec);
@@ -141,13 +180,13 @@ async function storedInt8Vectors(items: Array<{ id: string }>, hashes: Map<strin
 }
 
 /** Buys and stores one batch's editorial vectors inline in `vec_i8` (0 TOAST). */
-async function fillBatch(batch: Array<{ id: string; text: string }>, hashes: Map<string, string>, out: Map<string, Int8Vector>, attemptTag?: string): Promise<void> {
-  const { vectors, receiptId } = await embedBatch(batch.map((b) => b.text.slice(0, 2000)), `article:${batch[0]!.id}`, attemptTag);
+async function fillBatch(svc: EmbeddingService, batch: Array<{ id: string; text: string }>, hashes: Map<string, string>, out: Map<string, Int8Vector>, attemptTag?: string): Promise<void> {
+  const { vectors, receiptId } = await embedBatch(svc, batch.map((b) => b.text.slice(0, 2000)), `article:${batch[0]!.id}`, attemptTag);
   if (!vectors) {
-    const now = await storedInt8Vectors(batch, hashes);
+    const now = await storedInt8Vectors(svc, batch, hashes);
     for (const [id, vector] of now) out.set(id, vector);
     const rest = batch.filter((b) => !now.has(b.id));
-    if (rest.length) await fillBatch(rest, hashes, out, rest.length === batch.length ? `again:${receiptId}` : undefined);
+    if (rest.length) await fillBatch(svc, rest, hashes, out, rest.length === batch.length ? `again:${receiptId}` : undefined);
     return;
   }
   const encoded = vectors.map((v) => {
@@ -160,7 +199,7 @@ async function fillBatch(batch: Array<{ id: string; text: string }>, hashes: Map
       const { buf } = encoded[j]!;
       // Empty real[] (24B inline) satisfies the legacy NOT NULL column with zero TOAST and safe rollback.
       await tx`INSERT INTO embeddings (kind, ref_id, model, text_hash, vector, vec_i8)
-               VALUES ('article', ${item.id}, ${EMBEDDING_MODEL}, ${hashes.get(item.id)!}, '{}'::real[], ${buf})
+               VALUES ('article', ${item.id}, ${svc.model}, ${hashes.get(item.id)!}, '{}'::real[], ${buf})
                ON CONFLICT (kind, ref_id, model) DO UPDATE
                SET text_hash = EXCLUDED.text_hash, vector = '{}'::real[], vec_i8 = EXCLUDED.vec_i8, created_at = now()`;
     }
@@ -172,14 +211,16 @@ async function fillBatch(batch: Array<{ id: string; text: string }>, hashes: Map
 /** Returns quantized INT8 embeddings of editorial texts, computing and storing missing ones in batches of 10. */
 export async function ensureInt8Embeddings(items: Array<{ id: string; text: string }>): Promise<Map<string, Int8Vector>> {
   if (items.length === 0) return new Map();
+  const svc = await embeddingService();
+  if (!svc) throw new ModelUnavailableError("No embedding service configured");
   const hashes = new Map(items.map((item) => [item.id, sha256(item.text)]));
-  const out = await storedInt8Vectors(items, hashes);
+  const out = await storedInt8Vectors(svc, items, hashes);
   const missing = items.filter((i) => !out.has(i.id));
   // One purchase per text: articles sharing it take the vector bought for the first of them.
   const first = new Map<string, string>();
   for (const i of missing) if (!first.has(hashes.get(i.id)!)) first.set(hashes.get(i.id)!, i.id);
   const buy = missing.filter((i) => first.get(hashes.get(i.id)!) === i.id);
-  for (let i = 0; i < buy.length; i += 10) await fillBatch(buy.slice(i, i + 10), hashes, out);
+  for (let i = 0; i < buy.length; i += 10) await fillBatch(svc, buy.slice(i, i + 10), hashes, out);
   for (const i of missing) {
     const vector = out.get(first.get(hashes.get(i.id)!)!);
     if (vector) out.set(i.id, vector);
@@ -200,7 +241,7 @@ export async function ensureEmbeddings(items: Array<{ id: string; text: string }
 const EPHEMERAL_CACHE_LIMIT = 6_000;
 const ephemeralCache = new Map<string, Int8Vector>();
 
-function ephemeralKey(textHash: string): string {
+function ephemeralKey({ model: EMBEDDING_MODEL, dims: EMBEDDING_DIMS }: EmbeddingService, textHash: string): string {
   return `${EMBEDDING_MODEL}:${EMBEDDING_DIMS}:${textHash}`;
 }
 
@@ -218,15 +259,17 @@ function cacheEphemeral(key: string, vec: Int8Vector): void {
  */
 export async function embedTextsEphemeral(items: Array<{ id: string; text: string }>): Promise<Map<string, Int8Vector>> {
   if (items.length === 0) return new Map();
+  const svc = await embeddingService();
+  if (!svc) throw new ModelUnavailableError("No embedding service configured");
   const out = new Map<string, Int8Vector>();
   const hashes = new Map<string, string>();
   const missingByHash = new Map<string, { id: string; text: string; key: string }>();
   for (const it of items) {
     const h = sha256(it.text);
-    const k = ephemeralKey(h);
+    const k = ephemeralKey(svc, h);
     hashes.set(it.id, h);
     const cached = ephemeralCache.get(k);
-    if (cached && validInt8(cached)) {
+    if (cached && validInt8(svc.dims, cached)) {
       ephemeralCache.delete(k);
       ephemeralCache.set(k, cached);
       out.set(it.id, cached);
@@ -237,9 +280,9 @@ export async function embedTextsEphemeral(items: Array<{ id: string; text: strin
   const buy = [...missingByHash.values()];
   for (let i = 0; i < buy.length; i += 10) {
     const batch = buy.slice(i, i + 10);
-    let { vectors, receiptId } = await embedBatch(batch.map((b) => b.text.slice(0, 2000)), `signal-batch:${batch[0]!.id}`);
+    let { vectors, receiptId } = await embedBatch(svc, batch.map((b) => b.text.slice(0, 2000)), `signal-batch:${batch[0]!.id}`);
     if (!vectors) {
-      ({ vectors, receiptId } = await embedBatch(batch.map((b) => b.text.slice(0, 2000)), `signal-batch:${batch[0]!.id}`, `again:${receiptId}`));
+      ({ vectors, receiptId } = await embedBatch(svc, batch.map((b) => b.text.slice(0, 2000)), `signal-batch:${batch[0]!.id}`, `again:${receiptId}`));
     }
     await completeReceipt(sql, receiptId, "data");
     if (vectors) {
@@ -251,7 +294,7 @@ export async function embedTextsEphemeral(items: Array<{ id: string; text: strin
   }
   for (const it of items) {
     if (!out.has(it.id)) {
-      const vec = ephemeralCache.get(ephemeralKey(hashes.get(it.id)!));
+      const vec = ephemeralCache.get(ephemeralKey(svc, hashes.get(it.id)!));
       if (vec) out.set(it.id, vec);
     }
   }
@@ -279,4 +322,18 @@ export async function pruneExpiredEmbeddings(opts: { candidateBefore: Date; sele
       )`;
   const removedLegacyFacts = await sql`DELETE FROM embeddings WHERE kind = 'fact'`;
   return removedArticles.count + removedLegacyFacts.count;
+}
+
+/** The admin's connectivity check: one short text through the service in use, recorded as a check (not an outage). */
+export async function testEmbedding(): Promise<{ ok: boolean; ms: number; dims: number | null; error: string | null }> {
+  const started = Date.now();
+  try {
+    const svc = await embeddingService();
+    if (!svc) throw new ModelUnavailableError("No embedding service configured");
+    const { vectors, receiptId } = await embedBatch(svc, [`connectivity check ${started}`], `check:embedding:${started}`, undefined, "model_check");
+    await completeReceipt(sql, receiptId, "data");
+    return { ok: true, ms: Date.now() - started, dims: vectors?.[0]?.length ?? null, error: null };
+  } catch (error) {
+    return { ok: false, ms: Date.now() - started, dims: null, error: String((error as Error).message).slice(0, 400) };
+  }
 }

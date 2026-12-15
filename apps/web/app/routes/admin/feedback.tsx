@@ -30,7 +30,6 @@ function FeedbackCard({ f }: { f: AdminFeedbackRow }) {
     if (note === savedNote) setNote(f.note ?? "");
     setSavedNote(f.note ?? "");
   }
-  const noteChanged = note !== (f.note ?? "");
   const [idea, setIdea] = useState(f.idea ?? "");
   const [dialog, setDialog] = useState<null | "ban" | "email-ban" | "erase">(null);
   const base = `/api/admin/feedback/${f.id}`;

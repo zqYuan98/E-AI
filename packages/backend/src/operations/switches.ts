@@ -1,7 +1,7 @@
 // Run switches on the admin settings page, beneath the deployment's valves. COLLECT_ENABLED and MODEL_CALLS_ENABLED
 // in the environment decide whether a thing may run at all; within that, the admin pauses and resumes collection
 // and model calls without a restart. A paused model call waits (the article is retried later), it never fails.
-import { config } from "../config.ts";
+import { modelCallsEnabled } from "../config.ts";
 import { sql } from "../db.ts";
 import { audit } from "../audit.ts";
 import { BudgetExceededError } from "../providers/receipts.ts";
@@ -13,7 +13,7 @@ const KEY = "ops.switches";
 let cache: { at: number; value: RunSwitches } | null = null;
 
 /** What the environment allows; the admin cannot turn on what it does not. */
-export const allowedByEnvironment = (name: RunSwitch) => (name === "collect" ? process.env.COLLECT_ENABLED === "true" : config.modelCallsEnabled);
+export const allowedByEnvironment = (name: RunSwitch) => (name === "collect" ? process.env.COLLECT_ENABLED === "true" : modelCallsEnabled());
 
 /** The admin's switches (on unless paused), cached for 15 seconds in each process. */
 export async function runSwitches(): Promise<RunSwitches> {

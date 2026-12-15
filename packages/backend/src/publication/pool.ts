@@ -167,7 +167,7 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
       terms,
       entityTag,
       tab,
-      filters: { channel: query.channel, category: query.category, tag: query.tag },
+      filters: { channel: query.channel, category: query.category, categories: query.categories, tag: query.tag },
       now,
       offset,
       limit: POOL_PAGE_SIZE,

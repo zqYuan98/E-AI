@@ -41,6 +41,8 @@ export interface ModuleDeclaration {
   en?: true;
   /** Public pages, beside the engine's. */
   pages?: Array<ModulePage | ModuleLayout>;
+  /** Routes requiring the full administrator session and audit controls. */
+  adminPages?: ModulePage[];
   /** Matched after the engine's redirects, in this order. */
   redirects?: RedirectRule[];
   /** Paths the api process answers; the web server and the internal router send them there. */

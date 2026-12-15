@@ -4,7 +4,6 @@ import { ZodError } from "zod";
 import { safeReturn, SIGN_IN_HOME } from "@aihot/contracts/admin";
 import { ADMIN } from "@aihot/site";
 import { config } from "@aihot/backend/config";
-import { serverModules } from "@aihot/backend/modules";
 import { originAllowed } from "@aihot/contracts/access";
 import {
   cookie,
@@ -23,7 +22,7 @@ import { clientIp, sendProblem } from "../http/respond.ts";
 /** Cookies are Secure whenever the site is served over HTTPS. */
 const secure = () => config.siteUrl.startsWith("https://");
 const sameOrigin = (req: FastifyRequest) => originAllowed(req.headers.origin, [
-  config.siteUrl, ...serverModules().flatMap((m) => (m.hosts ?? []).map((host) => `https://${host}`)),
+  config.siteUrl,
 ]);
 
 /**
@@ -153,16 +152,10 @@ export function registerAdminAuth(app: FastifyInstance) {
         reply.header("Set-Cookie", cookie(SESSION_COOKIE, token, SESSION_DAYS * 86400, secure()));
         return reply.redirect(target, 303);
       } catch (error) {
-        recordFailure(String(req.ip));
+        recordFailure(clientIp(req));
         if (!(error instanceof LoginRejected)) req.log.error({ err: error }, "admin login failed");
         return reply.redirect(loginPage(returnTo, error instanceof LoginRejected && /ADMIN_PASSWORD/.test(error.message) ? "unset" : "wrong"), 303);
       }
-    });
-    // Signing out is a plain form too: outside this scope its empty urlencoded body would be a 415.
-    form.post("/api/auth/logout", async (req, reply) => {
-      await endSession(req.headers.cookie);
-      reply.header("Set-Cookie", cookie(SESSION_COOKIE, "", 0, secure())).header("Cache-Control", "no-store");
-      return reply.redirect("/", 303);
     });
   });
   // For a reverse proxy that guards /admin itself (auth_request): 204 with a live session, else 401.
@@ -184,5 +177,4 @@ export function registerAdminAuth(app: FastifyInstance) {
     return reply.redirect("/", 303);
   });
 
-  app.get("/api/admin/me", adminHandler(async (_req, _reply, admin): Promise<AdminMe> => ({ name: admin.name, csrf: admin.csrf, dev: admin.dev })));
 }

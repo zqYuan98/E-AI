@@ -1,3 +1,4 @@
+import { ACCESS } from "./access.ts";
 // Access to the browser's local and session storage for readers whose browser allows it.
 type StorageKind = "local" | "session";
 
@@ -12,6 +13,7 @@ function storage(kind: StorageKind): Storage | null {
 
 /** A stored string; null when it is missing or storage is unavailable. */
 export function readRaw(key: string, kind: StorageKind = "local"): string | null {
+  if (ACCESS && key !== "aihot-theme") return null;
   try {
     return storage(kind)?.getItem(key) ?? null;
   } catch {
@@ -33,6 +35,7 @@ export function readJson(key: string, kind: StorageKind = "local"): unknown {
 /** Stores a string, or removes the key for null; false when nothing was saved (storage full or unavailable). */
 export function writeRaw(key: string, value: string | null, kind: StorageKind = "local"): boolean {
   try {
+    if (ACCESS && key !== "aihot-theme") return false;
     const s = storage(kind);
     if (!s) return false;
     if (value === null) s.removeItem(key);

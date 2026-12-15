@@ -16,8 +16,8 @@ export async function loader({ request, params }: { request: Request; params: { 
 }
 
 export function meta({ loaderData }: { loaderData?: ResearchDetail }) {
-  if (!loaderData) return pageMeta({ title: "研报库", path: "/research" });
-  return pageMeta({ title: loaderData.title, description: loaderData.summary || `${SITE.name} 研报库`, path: `/research/${loaderData.id}` });
+  if (!loaderData) return pageMeta({ locale: "zh", title: "研报库", path: "/research" });
+  return pageMeta({ locale: "zh", title: loaderData.title, description: loaderData.summary || `${SITE.name} 研报库`, path: `/research/${loaderData.id}` });
 }
 
 export default function ResearchDetailPage() {

@@ -1,3 +1,4 @@
+import { Link } from "../../lib/link";
 import { SITE } from "@aihot/site";
 import { Form, useSearchParams } from "react-router";
 import type { Route } from "./+types/audit";

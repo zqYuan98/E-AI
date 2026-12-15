@@ -34,7 +34,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   if (params.page === "1") throw redirect(pageAt("1"), 308);
   const archive = await loadOr404<StoriesArchiveResponse>(apiIn(`/stories?page=${page}`, locale), {
     responseHeaders: upstream,
-    signal: request.signal,
+    request, signal: request.signal,
     merged: pageAt,
   });
   return cachedPage(page > 1 ? 60 : 300, { data: archive }, upstream);

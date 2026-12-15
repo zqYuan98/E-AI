@@ -10,11 +10,11 @@ import { attachServerBody } from "./ssr-body";
  * 事件后续 in the first HTML: how search engines reach the event page. An event without any answers 404.
  * A page that leads its row lists the row's facts above, so they are left out of it, by fact.
  */
-function loadFollowups(item: SiteItemDetail, locale: Locale, signal: AbortSignal): Promise<StoryFollowupsResponse | null> {
+function loadFollowups(item: SiteItemDetail, locale: Locale, request: Request): Promise<StoryFollowupsResponse | null> {
   if (!item.story) return Promise.resolve(null);
   const listed = item.developments?.length && item.group ? [item.group.factId, ...(item.group.alsoFactIds ?? [])] : [];
   const query = listed.length ? `?exclude=${listed.map(encodeURIComponent).join(",")}` : "";
-  return apiGet<StoryFollowupsResponse>(apiIn(`/stories/${item.story.publicId}/followups${query}`, locale), { signal }).catch(() => null);
+  return apiGet<StoryFollowupsResponse>(apiIn(`/stories/${item.story.publicId}/followups${query}`, locale), { request, signal: request.signal }).catch(() => null);
 }
 
 const HISTORICAL_ARTICLE_AGE_MS = 24 * 3600_000;
@@ -31,14 +31,14 @@ export async function loadItemPage(request: Request, id: string, edition: "defau
   const path = apiIn(`/items/${encodeURIComponent(id)}${suffix}`, locale);
   const upstream = new Headers();
   const rawItem = await loadOr404<SiteItemDetail>(path, {
-    responseHeaders: upstream,
+    request, responseHeaders: upstream,
     signal: request.signal,
     headers: englishDemandHeaders(request, locale),
   });
   const { followups: inlinedFollowups, ...detail } = rawItem;
   const followups = inlinedFollowups !== undefined
     ? inlinedFollowups
-    : await loadFollowups(detail, locale, request.signal);
+    : await loadFollowups(detail, locale, request);
   // Document SSR emits the active body once in the HTML DOM; keep it out of turbo-stream loaderData
   // while leaving `.data` navigation responses intact.
   let item: SiteItemDetail = detail;

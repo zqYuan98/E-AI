@@ -112,11 +112,17 @@ export interface ItemPagePart {
 /** Where the reader's account shows: the 我的 page's first row, the first row of the desktop sidebar's 更多 menu, the 收藏 page's note, the 卡册. */
 export type AccountPlace = "me" | "menu" | "starred" | "album";
 
+export interface AdminNavEntry { to: string; label: string; count?: keyof import("@aihot/contracts/admin").AdminNavCounts; tone?: "bad" | "accent" }
+
 export interface WebModule {
   /** Its folder under modules/. */
   name: string;
   /** The reader's account, from a module that offers one, drawn where the place asks (before hydration: signed out). */
   account?: ComponentType<{ place: AccountPlace }>;
+  admin?: {
+    groups?: Array<{ group: string; items: AdminNavEntry[] }>;
+    content?: AdminNavEntry[];
+  };
   /** The email of the reader signed in in this browser, or null (read after hydration). */
   signedInEmail?: () => string | null;
   /** Desktop sidebar: entries in a section between the engine's 内容 and its last one (关于, 更新日志…); modules sharing sectionKey (or section title) share it. */
@@ -139,11 +145,6 @@ export interface WebModule {
     /** Headers for a counted page, sent to the API after its HTTP status is known. */
     documentHeaders?: (request: Request) => Record<string, string> | undefined;
   };
-  /**
-   * The signed-in account (an access module): its name and what to do with it, drawn at the foot of the
-   * desktop sidebar (components/shell/Sidebar.tsx) and atop the 我的 page (routes/more.tsx).
-   */
-  account?: ComponentType<{ place: "sidebar" | "more" }>;
   agent?: Part<AgentPart>;
   topicPage?: Part<TopicPagePart>;
   itemPage?: Part<ItemPagePart>;

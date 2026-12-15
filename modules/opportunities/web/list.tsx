@@ -77,7 +77,7 @@ export async function loader({ request }: { request: Request }) {
 }
 
 export function meta() {
-  return pageMeta({ title: "投标商机", description: "国网、南网等公开招采公告里，按公司业务口径筛出来的具体项目：买什么、谁买、限价或预算、时间、资质业绩人员要求和与我司资质的匹配度。", path: "/opportunities" });
+  return pageMeta({ locale: "zh", title: "投标商机", description: "国网、南网等公开招采公告里，按公司业务口径筛出来的具体项目：买什么、谁买、限价或预算、时间、资质业绩人员要求和与我司资质的匹配度。", path: "/opportunities" });
 }
 
 function Chip({ to, active, children }: { to: string; active: boolean; children: React.ReactNode }) {

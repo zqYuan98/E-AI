@@ -1,12 +1,10 @@
 // Real HTTP and real CLI checks against a loopback-only fixture. No .env, backend initialization or DB.
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { registerHooks } from "node:module";
-import { spawn } from "node:child_process";
 import { after, test } from "node:test";
 import { SITE } from "@aihot/site";
 import { loginLocation } from "@aihot/contracts/access";

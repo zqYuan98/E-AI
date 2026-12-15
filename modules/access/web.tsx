@@ -4,9 +4,9 @@ import { notifyAccessChange } from "@aihot/web/lib/access-browser";
 import { useState } from "react";
 import { Link, useRouteLoaderData } from "react-router";
 import type { AccessPrincipal } from "@aihot/contracts/access";
-import { defineWebModule } from "@aihot/web/modules";
+import { defineWebModule, type AccountPlace } from "@aihot/web/modules";
 
-function Account({ place }: { place: "sidebar" | "more" }) {
+function Account({ place }: { place: AccountPlace }) {
   const { principal } = (useRouteLoaderData("root") ?? {}) as { principal?: AccessPrincipal };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -32,7 +32,8 @@ function Account({ place }: { place: "sidebar" | "more" }) {
     </>
   );
   const alert = error && <p role="alert" className="mt-1.5 text-hot">{error}</p>;
-  if (place === "sidebar") {
+  if (place !== "me" && place !== "menu") return null;
+  if (place === "menu") {
     return (
       <section aria-label="当前成员" className="mx-1 border-t border-line px-1 pt-2.5 text-[12px] text-ink-3">
         <div className="truncate font-medium text-ink-2" title={principal.name}>{principal.name}</div>
@@ -43,7 +44,7 @@ function Account({ place }: { place: "sidebar" | "more" }) {
   }
   // The desktop sidebar already holds it.
   return (
-    <section aria-label="当前成员" className="card mb-5 px-4 py-3.5 text-[14px] text-ink-3 lg:hidden">
+    <section aria-label="当前成员" className="card mb-5 px-4 py-3.5 text-[14px] text-ink-3">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="truncate text-[16px] font-semibold text-ink">{principal.name}</div>

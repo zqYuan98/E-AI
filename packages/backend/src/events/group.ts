@@ -639,7 +639,7 @@ async function decide(
   });
 
   let queryVec: Int8Vector | null = null;
-  if (embeddingsAvailable()) {
+  if ((await embeddingsAvailable())) {
     try {
       queryVec = await embedEditorialText(articleId, embedText);
     } catch (error) {

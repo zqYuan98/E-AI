@@ -20,7 +20,7 @@ export async function loader({ request }: { request: Request }) {
 }
 
 export function meta() {
-  return pageMeta({ title: "研报库", description: `${SITE.name} 整理的电力与人工智能研究报告：机构、日期、摘要和带原话的关键数据与观点。`, path: "/research" });
+  return pageMeta({ locale: "zh", title: "研报库", description: `${SITE.name} 整理的电力与人工智能研究报告：机构、日期、摘要和带原话的关键数据与观点。`, path: "/research" });
 }
 
 function Card({ r }: { r: ResearchCard }) {

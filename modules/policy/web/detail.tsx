@@ -17,8 +17,8 @@ export async function loader({ request, params }: { request: Request; params: { 
 }
 
 export function meta({ loaderData }: { loaderData?: PolicyDocDetail }) {
-  if (!loaderData) return pageMeta({ title: "政策规划库", path: "/policy" });
-  return pageMeta({ title: loaderData.name, description: loaderData.summary || `${SITE.name} 政策规划库`, path: `/policy/${loaderData.id}` });
+  if (!loaderData) return pageMeta({ locale: "zh", title: "政策规划库", path: "/policy" });
+  return pageMeta({ locale: "zh", title: loaderData.name, description: loaderData.summary || `${SITE.name} 政策规划库`, path: `/policy/${loaderData.id}` });
 }
 
 function Clauses({ title, items }: { title: string; items: PolicyClause[] }) {

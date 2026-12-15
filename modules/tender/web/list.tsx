@@ -27,7 +27,7 @@ export async function loader({ request }: { request: Request }) {
 }
 
 export function meta() {
-  return pageMeta({
+  return pageMeta({ locale: "zh",
     title: "招采申报",
     description: `${SITE.name} 整理的招标采购、中标结果、项目前期和申报通知：截止时间、预算、采购人从公告原文识别，按截止时间排好。`,
     path: "/procurement",

@@ -38,7 +38,7 @@ export function IntentLink({ onPointerDown, onTouchStart, onTouchMove, onTouchEn
     onTouchMove={(e) => { onTouchMove?.(e); cancel(); }}
     onTouchEnd={(e) => { onTouchEnd?.(e); cancel(); }}
     onTouchCancel={(e) => { onTouchCancel?.(e); cancel(); }}
-  />{pressedOn === location.key && <PressedPrefetch to={props.to} />}</>;
+  />{!ACCESS && pressedOn === location.key && <PressedPrefetch to={props.to} />}</>;
 }
 
 function PressedPrefetch({ to }: Pick<LinkProps, "to">) {

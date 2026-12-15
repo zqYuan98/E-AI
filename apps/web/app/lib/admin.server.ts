@@ -1,7 +1,7 @@
 // Admin loaders read /api/admin/* with the visitor's own cookie; the web process holds no session.
 import { pageTarget, safeReturnPath } from "@aihot/contracts/access";
 import { ACCESS, PRIVATE_HEADERS } from "./access.ts";
-import { data, redirect, redirectDocument } from "react-router";
+import { data, redirectDocument } from "react-router";
 import { fetchApi } from "./api.server.ts";
 
 function adminHeaders(request: Request) {

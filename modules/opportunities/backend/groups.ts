@@ -3,7 +3,7 @@
 // Webhook 和加签密钥只在后端，后台页面只看得到 Webhook 末尾几位；审计里也不记它们。
 import { audit } from "@aihot/backend/audit";
 import { sql } from "@aihot/backend/db";
-import type { PushGroup, PushGroupInput, PushMention } from "../types.ts";
+import type { PushGroup, PushMention } from "../types.ts";
 
 export const WEBHOOK = /^https:\/\/oapi\.dingtalk\.com\/robot\/send\?access_token=[A-Za-z0-9]{20,128}$/;
 const MAX_GROUPS = 20;

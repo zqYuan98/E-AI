@@ -3,7 +3,6 @@
 // 同一份文件的原文、解读和报道归到一行；先到的报道、后到的原文，要素换成从原文抽的。
 import { z } from "zod";
 import { sql, type Db } from "@aihot/backend/db";
-import { config } from "@aihot/backend/config";
 import { chatJson } from "@aihot/backend/providers/llm";
 import { BudgetExceededError, ProviderRejectedError, ReceiptBusyError } from "@aihot/backend/providers/receipts";
 import { modelFor } from "@aihot/backend/editorial/models";
