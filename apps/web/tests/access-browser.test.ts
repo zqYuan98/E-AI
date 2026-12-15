@@ -43,6 +43,8 @@ const api = createServer((req, res) => {
     const origin = String(req.headers.origin ?? "");
     mutations.push({ path, csrf, origin });
     if (origin !== web.origin || csrf !== (path.startsWith("/api/admin/") || path === "/api/auth/logout" ? "admin-csrf" : who.csrf)) return json(403, {});
+    // A member's delayed page visit is permitted after the origin and CSRF checks. A 403 forces a session reload.
+    if (path === "/api/site/visit") { res.writeHead(204); return res.end(); }
     if (path === "/api/access/logout") { sessions.delete(memberToken); res.setHeader("set-cookie", "aihot_member=; Max-Age=0; Path=/"); return json(200, { redirect: "/login" }); }
     if (path === "/api/auth/logout") { res.setHeader("set-cookie", "aihot_admin=; Max-Age=0; Path=/"); res.writeHead(303, { Location: "/" }); return res.end(); }
     if (!admin) return json(403, {});
@@ -57,6 +59,8 @@ const api = createServer((req, res) => {
     if (member && path.endsWith("/reset")) return body(() => json(200, { member }));
     return json(404, {});
   }
+  if (path === "/api/access/navigation") return json(200, []);
+  if (path === "/api/access/bookmarks" && req.url === "/api/access/bookmarks?keys=1") return json(200, { owner: who.id, keys: [] });
   if (path === "/api/admin/access/members") return json(admin ? 200 : 403, { rows });
   if (path === "/api/admin/nav-counts") return json(200, {});
   if (path === "/api/site/meta") return json(200, { changelogVersion: null });
