@@ -98,12 +98,12 @@ for (const engine of ["Chromium", "WebKit"] as const) {
       page.on("pageerror", error => errors.push(error.message));
       const navigation: string[] = [];
       page.on("request", req => { if (req.url().includes(".data")) navigation.push(req.url()); });
-      await page.locator('aside a[href="/all"]').hover();
-      await page.waitForTimeout(200);
+      await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: /全部.*动态/ }).hover();
+      await expect(page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: /全部.*动态/ })).toBeVisible();
       assert.deepEqual(navigation, [], "hovering a link loads nothing ahead of the click");
       assert.equal(await page.locator('link[rel="prefetch"]').count(), 0);
       await page.evaluate(() => { (window as unknown as { sameDocument: boolean }).sameDocument = true; });
-      await page.locator('aside a[href="/all"]').click();
+      await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: /全部.*动态/ }).click();
       await expect(page).toHaveURL(web.origin + "/all");
       await expect(page.getByRole("region", { name: "当前成员" })).toContainText("成员甲");
       // The click stays in the document (no blank reload, no lost place): one data request, checked against the session.
@@ -174,7 +174,7 @@ test("the router's record of visited paths never reaches storage; a shown passwo
   try {
     const page = await login(ctx);
     await page.goto(web.origin + "/more");
-    await page.getByRole("link", { name: "意见反馈" }).click();
+    await page.getByRole("main").getByRole("link", { name: "反馈", exact: true }).click();
     await expect(page).toHaveURL(web.origin + "/feedback");
     await page.locator("aside").getByRole("button", { name: "退出登录", exact: true }).click();
     await expect(page).toHaveURL(/\/login/);
@@ -198,7 +198,7 @@ test("a sign-in change elsewhere covers the page until it is checked; a quick sw
     const page = await login(ctx);
     const paused = () => page.evaluate(() => document.documentElement.hasAttribute("data-access-paused"));
     const coveredAtOnce = await page.evaluate(() => {
-      window.dispatchEvent(new StorageEvent("storage", { key: "aihot:access-epoch", newValue: "elsewhere" }));
+      window.dispatchEvent(new StorageEvent("storage", { key: "aihot:access-epoch", newValue: "elsewhere", storageArea: window.localStorage }));
       return document.documentElement.hasAttribute("data-access-paused");
     });
     assert.equal(coveredAtOnce, true);
@@ -238,7 +238,7 @@ test("offline history restoration never reveals a hidden private document", asyn
   const ctx = await context(chrome);
   try {
     const page = await login(ctx);
-    await page.locator('aside a[href="/all"]').click();
+    await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: /全部.*动态/ }).click();
     await expect(page.getByRole("region", { name: "当前成员" })).toContainText("成员甲");
     sessions.clear();
     await ctx.setOffline(true);

@@ -166,16 +166,16 @@ test("the listener epoch counts transitions, including a disconnect and reconnec
 });
 
 test("topic matching follows the SQL membership cases and directory order", () => {
-  const topics = ["agent", "meta", "anthropic"].map(slug => findTopic(slug)!);
+  const topics = ["agents-rag", "nea", "huawei"].map(slug => findTopic(slug)!);
   const cases: Array<[string, string | null, string[], string[]]> = [
-    ["", null, ["Agent"], ["agent"]],
-    ["Anthropic Agent", null, [], []],
-    ["", null, ["entity:anthropic"], ["anthropic"]],
-    ["Unrelated", null, ["entity:anthropic", "entity:openai"], []],
-    ["Unrelated", "ANTHROPIC launches a model", ["entity:anthropic", "entity:openai"], ["anthropic"]],
-    ["Metadata", null, ["entity:meta", "entity:openai"], []],
-    ["发布Meta的新模型", null, ["entity:meta", "entity:openai"], ["meta"]],
-    ["Future", null, ["Agent", "entity:anthropic"], ["anthropic", "agent"]],
+    ["", null, ["智能体"], ["agents-rag"]],
+    ["Huawei 智能体", null, [], []],
+    ["", null, ["entity:huawei"], ["huawei"]],
+    ["Unrelated", null, ["entity:huawei", "entity:csg"], []],
+    ["Unrelated", "HUAWEI launches a model", ["entity:huawei", "entity:csg"], ["huawei"]],
+    ["NEARBY", null, ["entity:nea", "entity:csg"], []],
+    ["发布NEA的新模型", null, ["entity:nea", "entity:csg"], ["nea"]],
+    ["Future", null, ["智能体", "entity:huawei"], ["huawei", "agents-rag"]],
   ];
   for (const [title, originalTitle, tags, expected] of cases) {
     assert.deepEqual(matchTopicSlugs({ title, originalTitle, tags }, topics), expected);

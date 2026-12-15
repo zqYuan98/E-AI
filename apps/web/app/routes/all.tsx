@@ -1,3 +1,5 @@
+import { webModules } from "../site-modules";
+import { useHiddenPaths } from "../lib/access";
 import { useEffect } from "react";
 import { redirect, useLoaderData, useNavigation, useSearchParams } from "react-router";
 import type { Route } from "./+types/all";
@@ -81,6 +83,8 @@ function pageHref(params: URLSearchParams, page: number) {
 }
 
 export default function AllPage() {
+  const hidden = useHiddenPaths();
+  const destinations = webModules().flatMap((m) => m.search && !hidden.includes(m.search.to) ? [m.search] : []);
   const { data } = useLoaderData<typeof loader>();
   const [params] = useSearchParams();
   const navigation = useNavigation();
@@ -136,6 +140,14 @@ export default function AllPage() {
         <SearchField defaultValue={f.q ?? ""} keep={keep} />
       </div>
 
+      {f.q && destinations.length > 0 && (
+        <nav aria-label={t("用相同关键词搜索", "Search with the same keywords")} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-ui-label">
+          <span className="text-ink-3">{t("用同一关键词查", "Also search")}</span>
+          {destinations.map(({ to, label }) => (
+            <Link key={to} to={`${to}?${new URLSearchParams({ q: f.q! })}`} className="inline-flex min-h-9 items-center text-accent hover:underline">{label}</Link>
+          ))}
+        </nav>
+      )}
       {f.q && (
         <div className="mb-3 mt-1 flex flex-wrap items-center justify-between gap-2 lg:mt-0">
           <PillTabs

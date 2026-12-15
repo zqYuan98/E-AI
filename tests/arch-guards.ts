@@ -832,14 +832,15 @@ function collectPrunedTablesFromCallGraph(
 }
 
 /**
- * Traces the exact AST call graph of `dailyRetention()` in `packages/backend/src/operations/retention.ts`
+ * Traces the exact AST call graph of `dailyRetention()` from its backend package export
  * plus active `ENGINE_SCHEDULES` `run:` callbacks in `apps/worker/src/schedules.ts` (time-bounded
  * `< now() - interval` self-pruning only, e.g. rolling 30d rankings) to return the engine tables
  * genuinely pruned or payload-compacted.
  */
 export function engineRetentionPrunedTables(root: string): Set<string> {
   const cache = new Map<string, IndexedFile>();
-  const entryFile = "packages/backend/src/operations/retention.ts";
+  const pkg = JSON.parse(readFileSync(path.join(root, "packages/backend/package.json"), "utf8"));
+  const entryFile = path.posix.join("packages/backend", pkg.exports["./operations/retention"] ?? "src/operations/retention.ts");
   const info = indexFileForCallGraph(root, entryFile, cache);
   const fn = info.defs.get("dailyRetention");
   const pruned = fn ? collectPrunedTablesFromCallGraph(root, entryFile, fn, "packages/backend/src/", cache) : new Set<string>();

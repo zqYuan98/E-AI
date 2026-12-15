@@ -1,7 +1,9 @@
+import { useHiddenPaths } from "@aihot/web/lib/access";
 // 频道页（政策动态、行业热点）共用的页面：“全部动态”里这几类的条目，按分类、标签或搜索词筛选、翻页。
 // 数据就是引擎的 /api/site/pool，和“全部动态”同一个读取层；频道只决定收哪几类、给哪些筛选（后台可改）和自动话题。
 // 每个频道一个路由文件（trends.tsx 等），声明它在手机底栏属于哪个标签，loader 在 channel.server.ts。
-import { Link, useLoaderData, useNavigation } from "react-router";
+import { Form, useLoaderData, useNavigation } from "react-router";
+import { Link } from "@aihot/web/lib/link";
 import type { PoolResponse } from "@aihot/contracts/site";
 import { pageMeta } from "@aihot/web/lib/seo";
 import { IntentLink } from "@aihot/web/components/ui/IntentLink";
@@ -32,7 +34,7 @@ function href(path: string, query: ChannelQuery, defaultCategory: string | null)
 function Chip({ to, active, children }: { to: string; active: boolean; children: React.ReactNode }) {
   return (
     <IntentLink to={to} preventScrollReset aria-current={active ? "true" : undefined}
-      className={`rounded-full border px-3 py-1 text-[12.5px] transition-colors ${active ? "border-accent bg-accent text-white" : "border-line bg-surface text-ink-3 hover:text-accent"}`}>
+      className={`rounded-full border px-3 py-1 text-ui-caption-lg transition-colors ${active ? "border-accent bg-accent text-accent-contrast" : "border-line bg-surface text-ink-3 hover:text-accent"}`}>
       {children}
     </IntentLink>
   );
@@ -41,13 +43,14 @@ function Chip({ to, active, children }: { to: string; active: boolean; children:
 export default function ChannelPage() {
   const { key, view, query, data } = useLoaderData() as Loaded;
   const channel: ChannelDefinition = CHANNELS[key];
+  const hidden = useHiddenPaths();
   const navigation = useNavigation();
   const busy = navigation.state === "loading" && navigation.location?.pathname === channel.path;
   const defaultCategory = defaultCategoryOf(channel);
   const to = (change: Partial<typeof query>) => href(channel.path, { ...query, page: 1, ...change }, defaultCategory);
-  const filtered = !!(query.tag || query.q);
+  const filtered = !!(query.tag || query.q || query.category !== defaultCategory);
   // A chip filters by its tag, or searches its words (and then shows as the search).
-  const chipTo = (chip: ChipSpec) => to(chip.tag ? { tag: chip.tag, q: null } : { tag: null, q: chip.q! });
+  const chipTo = (chip: ChipSpec) => to(chip.tag ? { tag: query.tag === chip.tag ? null : chip.tag } : { tag: null, q: query.q === chip.q ? null : chip.q! });
   const chipOn = (chip: ChipSpec) => (chip.tag ? query.tag === chip.tag : !query.tag && query.q === chip.q);
 
   return (
@@ -55,32 +58,32 @@ export default function ChannelPage() {
       <PhoneBar back={channel.tab ? undefined : { to: "/more", label: "我的" }} title={view.title} />
       <header className="pb-2 pt-3 lg:pt-1">
         <div className="flex items-baseline justify-between gap-3">
-          <h1 data-page-title="" className="text-[24px] font-semibold leading-[1.3] text-ink">{view.title}</h1>
-          {channel.link && <Link to={channel.link.to} className="shrink-0 text-[13px] text-accent hover:underline">{channel.link.label} →</Link>}
+          <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{view.title}</h1>
+          {channel.link && !hidden.includes(channel.link.to) && <Link to={channel.link.to} className="shrink-0 text-ui-label text-accent hover:underline">{channel.link.label} →</Link>}
         </div>
-        {view.lead && <p className="mt-1.5 text-[13px] leading-relaxed text-ink-3">{view.lead}</p>}
+        {view.lead && <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">{view.lead}</p>}
       </header>
 
       <div className="mt-4 space-y-2.5">
-        <form method="get" action={channel.path} className="flex gap-2">
+        <Form preventScrollReset role="search" method="get" action={channel.path} className="flex gap-2">
           {query.category && query.category !== defaultCategory && <input type="hidden" name="category" value={query.category} />}
           {query.tag && <input type="hidden" name="tag" value={query.tag} />}
-          <input type="search" name="q" defaultValue={query.q ?? ""} maxLength={200} placeholder={channel.searchHint}
-            className="h-9 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-[13.5px] text-ink outline-none focus:border-accent" />
-          <button type="submit" className="h-9 shrink-0 rounded-full border border-line bg-surface px-4 text-[13px] text-ink-2 hover:text-accent">搜索</button>
-        </form>
+          <input key={query.q ?? ""} aria-label={channel.searchHint} type="search" name="q" defaultValue={query.q ?? ""} maxLength={200} placeholder={channel.searchHint}
+            className="h-9 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-ui-label-lg text-ink outline-none focus:border-accent" />
+          <button type="submit" disabled={busy} className="h-9 shrink-0 rounded-full border border-line bg-surface px-4 text-ui-label text-ink-2 hover:text-accent">{busy ? "查询中…" : "搜索"}</button>
+        </Form>
         {channel.categories.length > 1 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[12px] text-ink-4">分类</span>
+            <span className="mr-1 text-ui-caption text-ink-4">分类</span>
             <Chip to={to({ category: null })} active={!query.category}>全部</Chip>
-            {channel.categories.map((c) => <Chip key={c} to={to({ category: c })} active={query.category === c}>{categoryLabel(c)}</Chip>)}
+            {channel.categories.map((c) => <Chip key={c} to={to({ category: query.category === c ? null : c })} active={query.category === c}>{categoryLabel(c)}</Chip>)}
           </div>
         )}
         {view.topics.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[12px] text-ink-4" title="按最近 7 天的报道量自动更新">热门话题</span>
+            <span className="mr-1 text-ui-caption text-ink-4" title="按最近 7 天的报道量自动更新">热门话题</span>
             {view.topics.map((t) => (
-              <Chip key={t.tag} to={to({ tag: t.tag, q: null })} active={query.tag === t.tag}>
+              <Chip key={t.tag} to={chipTo({ label: t.tag, tag: t.tag })} active={query.tag === t.tag}>
                 {t.tag}<span className="num ml-1 opacity-70">{t.recent}{t.recent > t.before ? "↑" : ""}</span>
               </Chip>
             ))}
@@ -88,27 +91,22 @@ export default function ChannelPage() {
         )}
         {view.rows.map((row, i) => (
           <div key={row.label} className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[12px] text-ink-4">{row.label}</span>
-            {i === 0 && view.topics.length === 0 && <Chip to={to({ tag: null, q: null })} active={!filtered}>全部</Chip>}
+            <span className="mr-1 text-ui-caption text-ink-4">{row.label}</span>
+            {i === 0 && view.topics.length === 0 && <Chip to={channel.path} active={!filtered}>全部</Chip>}
             {row.chips.map((c) => <Chip key={c.label} to={chipTo(c)} active={chipOn(c)}>{c.label}</Chip>)}
           </div>
         ))}
-        {query.tag && (
-          <p className="text-[12.5px] text-ink-3">
-            正在看“{query.tag}” · <Link to={to({ tag: null })} className="text-accent hover:underline">取消</Link>
-          </p>
-        )}
-        {query.q && (
-          <p className="text-[12.5px] text-ink-3">
-            搜索“{query.q}”：找到 <span className="num">{data.total >= 2000 ? "2000+" : data.total}</span> 条 · <Link to={to({ q: null })} className="text-accent hover:underline">清除搜索</Link>
-          </p>
-        )}
+        {filtered && <div className="flex flex-wrap items-center gap-x-3 text-ui-label text-ink-3">
+          <span role="status">找到 {data.total >= 2000 ? "2000+" : data.total} 条</span>
+          {query.q && <Link to={to({ q: null })} preventScrollReset className="text-accent">清除搜索</Link>}
+          <Link to={channel.path} preventScrollReset className="text-accent hover:underline">清除全部筛选</Link>
+        </div>}
       </div>
 
-      <section className={`mt-6 transition-opacity duration-200 ${busy ? "opacity-50" : ""}`}>
+      <section aria-busy={busy} className={`mt-6 transition-opacity ${busy ? "opacity-50" : ""}`}>
         {data.items.length === 0 ? (
           <EmptyState title={filtered ? "没有符合条件的内容" : "这里暂时还没有内容"}>
-            {filtered ? "换一个关键词或筛选试试。" : "信源抓到并处理完相关资料后，会出现在这里。"}
+            {filtered ? "换一个关键词或筛选试试。" : <Link to="/all" className="text-accent hover:underline">查看全部动态</Link>}
           </EmptyState>
         ) : (
           <DayList items={data.items} todayCount={query.q ? null : data.todayCount} />

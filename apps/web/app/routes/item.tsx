@@ -1,3 +1,4 @@
+import { loadParts } from "../site-modules";
 import { TopicLinks } from "../components/ui/TopicLinks";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Await, useLoaderData, type ClientLoaderFunctionArgs } from "react-router";
@@ -40,6 +41,8 @@ import { BarButton, PhoneBar } from "../components/shell/PhoneBar";
 import { isPhone, type Screen } from "../components/shell/screens";
 import { Link } from "../lib/link";
 import { L, localeOf, localizePath, translator, useLocale, useT, type Locale } from "../lib/i18n";
+
+const ITEM_PARTS = await loadParts((m) => m.itemPage);
 
 export const handle: Screen = { home: "featured", toolbar: true };
 export { pageHeaders as headers } from "../lib/api.server";
@@ -467,6 +470,7 @@ function ItemView({ item, followups, arrived = false }: Loaded & { arrived?: boo
             )}
           </div>
           {isPost ? <h1 className="sr-only">{item.title}</h1> : <h1 data-page-title="" className="text-ui-title-2 font-bold leading-[1.38] tracking-[-0.01em] text-ink lg:text-ui-title-6 lg:leading-[1.34] xl:text-ui-display-2 xl:leading-[1.3]">{item.title}</h1>}
+          {ITEM_PARTS.map(({ name, part }) => item.modules?.[name] != null && <part.Block key={name} data={item.modules[name]} item={item} />)}
           {!isPost && item.originalTitle && <p className="mt-2.5 text-ui-body-sm leading-relaxed text-ink-4">{item.originalTitle}</p>}
 
           {item.summary && (!isPost || item.summary.replace(/\s+/g, " ").trim() !== item.title) && (

@@ -107,9 +107,6 @@ test("a few Han characters in a long English body do not make it Chinese", () =>
   assert.equal(looksZh("Hello 世界"), true);
 });
 
-test("displayTag maps slash tags to clean labels, hides internal filter tags, and keeps ordinary tags", () => {
-  assert.equal(displayTag("开源/仓库"), "开源");
-  assert.equal(displayTag("部署/工程"), "工程部署");
-  assert.equal(displayTag("非AI/通用工具"), null);
-  assert.equal(displayTag("OpenAI"), "OpenAI");
+test("displayTag keeps the power industry pack's labels, including compound tags", () => {
+  for (const tag of ["开源/数据集", "政策/规划", "智能巡检", "国家电网"]) assert.equal(displayTag(tag), tag);
 });

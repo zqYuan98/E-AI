@@ -20,10 +20,10 @@ const validity = (q: CompanyQualification) => (q.validFrom || q.validTo ? `${q.v
 function QualTable({ rows }: { rows: CompanyQualification[] }) {
   return (
     <DataTable dense rows={rows} rowKey={(q) => q.id} columns={[
-      { key: "c", label: "所属公司", render: (q) => <span className="text-[12.5px]">{q.company}</span> },
-      { key: "k", label: "类型", render: (q) => <span className="text-[12.5px] text-ink-3">{q.kind || "—"}</span> },
-      { key: "n", label: "名称", render: (q) => <span className="text-[12.5px] text-ink">{q.name}</span> },
-      { key: "v", label: "有效期", render: (q) => <span className="num text-[12px] text-ink-3">{validity(q)}</span> },
+      { key: "c", label: "所属公司", render: (q) => <span className="text-ui-caption-lg">{q.company}</span> },
+      { key: "k", label: "类型", render: (q) => <span className="text-ui-caption-lg text-ink-3">{q.kind || "—"}</span> },
+      { key: "n", label: "名称", render: (q) => <span className="text-ui-caption-lg text-ink">{q.name}</span> },
+      { key: "v", label: "有效期", render: (q) => <span className="num text-ui-caption text-ink-3">{validity(q)}</span> },
     ]} />
   );
 }
@@ -46,26 +46,26 @@ export function CompanyCard({ company, qualifications }: Pick<OpportunityAdmin, 
 
   return (
     <Card title="我司资质" className="mb-5">
-      <p className="mb-3 text-[12.5px] leading-relaxed text-ink-3">
+      <p className="mb-3 text-ui-caption-lg leading-relaxed text-ink-3">
         项目的资质、业绩、人员要求会按集团下每家公司分别对比，标出满足、不满足或需核实，给出建议的投标主体和匹配度（有不满足为低，有需核实为中，都满足为高）。
         一家公司只看它自己的条件，不跨公司拼。清单里没有的一律按“需核实”。条件变了以后，还没截止的项目会重新比对。
       </p>
 
       <div className="rounded-panel border border-line p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-[13.5px] font-medium text-ink">资质证书（从宜搭“资质/荣誉台账”同步，每天 07:30）</div>
+          <div className="text-ui-label-lg font-medium text-ink">资质证书（从宜搭“资质/荣誉台账”同步，每天 07:30）</div>
           <div className="flex gap-1.5">
             <Button size="sm" disabled={!configured} busy={pending === "yida-preview"} onClick={dryRun} title="只读一遍、不保存，看字段认得对不对">试读</Button>
             <Button size="sm" tone="primary" disabled={!configured} onClick={() => setAction("sync")}>立即同步</Button>
           </div>
         </div>
-        <div className="mt-2 text-[12.5px] leading-relaxed text-ink-3">
+        <div className="mt-2 text-ui-caption-lg leading-relaxed text-ink-3">
           {!configured ? (
             <span className="text-amber-ink">还没配置：服务器 .env 要填 YIDA_APP_TYPE、YIDA_SYSTEM_TOKEN、YIDA_USER_ID、YIDA_QUALIFICATION_FORM，并给钉钉应用开通“宜搭表单数据读权限”（docs/deploy.md）。</span>
           ) : status === null ? (
             "还没同步过。先点“试读”确认字段，再点“立即同步”。"
           ) : status.error ? (
-            <span className="text-hot">最近一次同步失败（<Time at={status.at} />）：{status.error}</span>
+            <span className="text-hot">最近一次同步失败（<Time at={status.at} />）：{status.error}{status.lastSuccess && <>。目前使用 <Time at={status.lastSuccess} /> 的资质</>}</span>
           ) : (
             <span>最近同步 <Time at={status.at} />，{status.count} 条，{byCompany.length} 家公司。</span>
           )}
@@ -73,7 +73,7 @@ export function CompanyCard({ company, qualifications }: Pick<OpportunityAdmin, 
         </div>
 
         {preview && (
-          <div className="mt-3 rounded-mark bg-bg-sunk p-3 text-[12.5px]">
+          <div className="mt-3 rounded-mark bg-bg-sunk p-3 text-ui-caption-lg">
             <div className="font-medium text-ink">试读结果（没有保存）：读到 {preview.count} 条，{preview.companies.length} 家公司</div>
             <ul className="mt-1 space-y-0.5 text-ink-3">
               {Object.entries(preview.fields).map(([role, field]) => (
@@ -90,8 +90,8 @@ export function CompanyCard({ company, qualifications }: Pick<OpportunityAdmin, 
           <div className="mt-3 space-y-1.5">
             {byCompany.map((c) => (
               <details key={c.company} className="rounded-mark border border-line px-3 py-1.5">
-                <summary className="cursor-pointer text-[13px] text-ink-2">
-                  {c.company}<span className="ml-2 text-[12px] text-ink-4">{c.rows.length} 条，有效 {c.current} 条</span>
+                <summary className="cursor-pointer text-ui-label text-ink-2">
+                  {c.company}<span className="ml-2 text-ui-caption text-ink-4">{c.rows.length} 条，有效 {c.current} 条</span>
                 </summary>
                 <div className="mt-2"><QualTable rows={c.rows} /></div>
               </details>
@@ -100,8 +100,8 @@ export function CompanyCard({ company, qualifications }: Pick<OpportunityAdmin, 
         )}
       </div>
 
-      <div className="mt-4 text-[13.5px] font-medium text-ink">人员证书、业绩和其他（手填）</div>
-      <p className="mt-1 text-[12.5px] text-ink-3">
+      <div className="mt-4 text-ui-label-lg font-medium text-ink">人员证书、业绩和其他（手填）</div>
+      <p className="mt-1 text-ui-caption-lg text-ink-3">
         每行写成“公司：内容”。公司写简称或全称都行，简称要能在宜搭的公司全称里找到（“博创”对上“安徽博创信息科技有限公司”）
         {byCompany.length > 0 && <>：{byCompany.map((c) => shortCompany(c.company)).join("、")}</>}。
       </p>
@@ -109,7 +109,7 @@ export function CompanyCard({ company, qualifications }: Pick<OpportunityAdmin, 
         {FIELDS.map((f) => (
           <Field key={f.key} label={f.label}>
             <Textarea rows={Math.max(4, text[f.key].split("\n").length + 1)} value={text[f.key]} placeholder={f.placeholder}
-              onChange={(e) => setText({ ...text, [f.key]: e.target.value })} className="text-[12.5px]" />
+              onChange={(e) => setText({ ...text, [f.key]: e.target.value })} className="text-ui-caption-lg" />
           </Field>
         ))}
       </div>

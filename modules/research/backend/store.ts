@@ -102,3 +102,7 @@ export async function deleteReport(id: number, reason: string, actor: string) {
   await audit(actor, "research.delete", `research:${id}`, reason, { title: row.title }, null);
   return { id };
 }
+
+export function readerLists() {
+  return { "/research": sql`SELECT 1 FROM research_reports WHERE NOT hidden` };
+}

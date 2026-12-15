@@ -486,7 +486,7 @@ export async function dailyEdition(date: string, start: Date, end: Date): Promis
       3,
       ...fs.flatMap((f) => f.rows.filter((r) => isRelease(r.category, r.tags)).map((r) => representativePriority(r))),
     );
-    const alignedRelease = RELEASE !== null && rep.category === "ai-products" && !previous && (
+    const alignedRelease = RELEASE !== null && rep.category === "applications" && !previous && (
       (rep.fact_id !== null && releaseFacts.has(rep.fact_id)) || officialReleasePriority < 3
     );
     const category = alignedRelease ? RELEASE!.category : rep.category;

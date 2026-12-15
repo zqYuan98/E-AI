@@ -24,8 +24,8 @@ import { agentConfigured, agentTransportFindings, flushAgentEvents, handoffs, wa
 import { duration, formatAlert, formatRecovery, formatReturn, type Finding, type FollowUp, type Level } from "../lib/alerts.ts";
 import { sendAlert } from "../notify/feishu.ts";
 import { stepsOnService } from "../editorial/models.ts";
-import { backupConfigured } from "./backup.ts";
-import { collectionOn, runSwitches } from "./switches.ts";
+import { backupConfigured, lastBackup } from "./backup.ts";
+import { collectionOn, modelCallsOn } from "./switches.ts";
 import { GROUPING_WARN_AFTER_MS, waitingSelectedNews } from "./grouping.ts";
 import { currentSignals } from "../events/hot.ts";
 import { upstreamFindings } from "../media/upstream.ts";
@@ -50,7 +50,7 @@ const escalated = (open: AlertEntry, f: Finding) => !!open.level && LEVEL_RANK[f
 // Valves default off: read at call time, only an explicit "true" turns them on.
 // Paused on the admin settings page counts as off: no "nothing new" alerts while collection is paused.
 const collecting = () => collectionOn();
-const modelsOn = async () => process.env.MODEL_CALLS_ENABLED === "true" && (await runSwitches()).models;
+const modelsOn = modelCallsOn;
 /**
  * How long the site may go without a new article before it counts as stalled (ALERT_QUIET_MINUTES, else
  * the site's own setting; small source lists are quieter), and how long while editorial fetches keep
@@ -303,7 +303,7 @@ async function refusedDeliveries(now: number, open: AlertState): Promise<Finding
 async function backupAge(now: number): Promise<Finding[]> {
   const localOnlyBackup = remoteBackupDenied();
   if (!localOnlyBackup && !backupConfigured()) return [];
-  const [b] = await sql<{ value: { at: string; uploaded: boolean; local?: boolean; filesError?: string; retentionError?: string } }[]>`SELECT value FROM settings WHERE key = 'backup.last'`;
+  const b = await lastBackup();
   // A failed archive updates backup.last too. Reuse the run history so repeated failures cannot
   // reset the age; before the first success, count from the first attempt rather than from now.
   const [runs] = await sql<{ last_ok: Date | null; last_failed: Date | null; first_attempt: Date | null }[]>`

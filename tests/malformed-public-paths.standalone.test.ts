@@ -1,3 +1,5 @@
+import { describe } from "node:test";
+import { ACCESS } from "../apps/web/app/lib/access.ts";
 // Observed nonexistent share-card names and decoded controls must not become server errors. A page link pasted into
 // prose that swallowed the text after it ("…/agent。") goes to the page it meant.
 // Failure modes: such a reader lands on a 404; the Location carries an unescaped character and the server answers 500,
@@ -21,6 +23,8 @@ const api = createServer((_req, res) => {
   res.writeHead(404, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ code: 'not_found' }));
 });
+// Anonymous page fixtures run with the public build in apps/web/tests/check-isolated.ts.
+describe("public pages", { skip: ACCESS ? "runs in the public fixture" : false }, () => {
 before(async () => { web = await startWebServer(api); });
 after(async () => { await app.close(); await closeDb(); await web?.stop(); });
 
@@ -121,4 +125,6 @@ test('ordinary first topic page keeps its permanent redirect', async () => {
   const response = await fetch(`${web.origin}/topics/openai/page/1`, { redirect: 'manual' });
   assert.equal(response.status, 308);
   assert.equal(response.headers.get('location'), '/topics/openai');
+});
+
 });

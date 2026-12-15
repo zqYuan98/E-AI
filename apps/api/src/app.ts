@@ -16,12 +16,29 @@ import { registerFeeds } from "./routes/feeds.ts";
 import { registerStatic } from "./routes/static.ts";
 import { registerMcp } from "./routes/mcp.ts";
 import { attachL0Snapshots, isInternalL0Warmup, type L0SnapshotsOptions } from "./http/l0-snapshots.ts";
-import { attachOriginCache, isInternalPrefresh, type OriginCacheOptions } from "./http/origin-cache.ts";
+import { attachOriginCache, isInternalPrefresh, isLoopbackDirect, type OriginCacheOptions } from "./http/origin-cache.ts";
 import { sendProblem } from "./http/respond.ts";
 import { registerAdmin } from "./routes/admin.ts";
 import { ADMIN } from "@aihot/site";
 
 const oauthProbes = new Set(OAUTH_PROBE_PATHS);
+
+const BOT_READS_PATH = "/api/internal/bot-reads";
+
+interface BotRead {
+  headers: Record<string, string>;
+  status: number;
+  count: number;
+}
+
+function validBotRead(item: unknown): item is BotRead {
+  if (!item || typeof item !== "object") return false;
+  const { headers, status, count } = item as Partial<BotRead>;
+  return typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599
+    && typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= 100_000
+    && !!headers && typeof headers === "object" && !Array.isArray(headers)
+    && Object.values(headers).every((value) => typeof value === "string");
+}
 
 /** Quiet ordinary access logs, while keeping errors that happen after the route has returned. */
 class RequestLogs extends LogController {
@@ -86,7 +103,7 @@ export async function buildApp(options: { originCache?: boolean | OriginCacheOpt
     if (!logs.failures.has(req.raw) && (reply.statusCode >= 500 || (ms >= 1000 && path !== "/api/mcp" && !path.startsWith("/api/img-proxy")))) {
       req.log.warn({ reqId: req.id, route: req.routeOptions.url, method: req.method, path, status: reply.statusCode, ms }, "request");
     }
-    if (skipAnalytics.has(req.raw) || isInternalPrefresh(req) || isInternalL0Warmup(req)) return;
+    if (path === BOT_READS_PATH || skipAnalytics.has(req.raw) || isInternalPrefresh(req) || isInternalL0Warmup(req)) return;
     for (const m of serverModules()) {
       try {
         m.on?.requestAnswered?.(req, reply, path);
@@ -122,6 +139,28 @@ export async function buildApp(options: { originCache?: boolean | OriginCacheOpt
     const started = performance.now();
     await sql`SELECT 1`;
     return reply.header("Cache-Control", "no-store").send({ ok: true, db: "ok", ms: Math.round(performance.now() - started), release: process.env.AIHOT_RELEASE ?? "dev" });
+  });
+
+  app.post<{ Body: { items?: unknown } }>(BOT_READS_PATH, {
+    onRequest: async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      if (!isLoopbackDirect(req)) return reply.code(404).send();
+    },
+  }, async (req, reply) => {
+    const items = req.body?.items;
+    if (!Array.isArray(items) || items.length > 500 || !items.every(validBotRead)) return reply.code(400).send();
+    const answered = serverModules().flatMap((m) => m.on?.requestAnswered ? [m.on.requestAnswered] : []);
+    const result = { statusCode: 200 } as FastifyReply;
+    for (const item of items) {
+      const read = {
+        method: "GET", socket: { remoteAddress: "127.0.0.1" },
+        headers: { "user-agent": "node", "x-aihot-ssr": "1", ...item.headers, "x-aihot-ssr-status": String(item.status) },
+      } as unknown as FastifyRequest;
+      for (const hook of answered) {
+        for (let i = 0; i < item.count; i++) hook(read, result, "/api/site/meta");
+      }
+    }
+    return reply.code(204).send();
   });
 
   registerSite(app);

@@ -1,3 +1,4 @@
+import { usePrincipal } from "../lib/access";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { SITE } from "@aihot/site";
@@ -142,6 +143,7 @@ const MAX_IMAGE = 5 * 1024 * 1024;
 const MAX_TEXT = 2000;
 
 export default function FeedbackPage() {
+  const principal = usePrincipal();
   const t = useT();
   const locale = useLocale();
   const [params] = useSearchParams();
@@ -241,7 +243,7 @@ export default function FeedbackPage() {
       form.set("email", draft.email);
       form.set("pageUrl", draft.pageUrl);
       if (shot) form.set("screenshot", shot.file);
-      const res = await fetch("/api/site/feedback", { method: "POST", body: form });
+      const res = await fetch("/api/site/feedback", { method: "POST", headers: principal ? { "x-csrf-token": principal.csrf } : {}, body: form });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) return setState({ kind: "error", message: t(refusal(body)) });
       writeDraft(null);
@@ -252,7 +254,7 @@ export default function FeedbackPage() {
       setDraft({ content: "", email: prefilled.current, pageUrl: "" });
       setShot(null);
     } catch {
-      setState({ kind: "error", message: t("网络不太顺，草稿已保存在本机，稍后再提交。", "Connection failed. Your draft is saved on this device—try sending again later.") });
+      setState({ kind: "error", message: t("网络连接失败，内容还在本页，请稍后重试。", "Connection failed. Your message is still here. Try again later.") });
     }
   };
 

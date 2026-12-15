@@ -31,4 +31,4 @@
 
 ## 数据
 
-`opp_notices`（公告，含公告正文 `doc_text`、抽出的要素 `details`、比对失败次数 `match_failures`）、`opp_items`（项目，`match` 是按公司的逐条比对结果，`match_key` 是比对时各公司条件的指纹）、`opp_company_quals`（从宜搭同步的资质，每次同步整表替换；最近一次同步的结果在 settings 的 `opportunities.yida_sync`）、`opp_push_groups`（推送群）、`opp_pushes`（推送记录：每期信息表 `g<群>:sheet:<日期>:am|pm` 一行，`items` 记它列的项目；群收到过的公告 `g<群>:notice:<公告>` 一行；删群时一起删）。无关和没筛的项目保留 90 天，相关和待确认的一直保留。附件原文件不保存，需要时到原公告下载。
+`opp_notices`（公告，含公告正文 `doc_text`、抽出的要素 `details`、比对失败次数 `match_failures`）、`opp_items`（项目，`match` 是按公司的逐条比对结果，`match_key` 是比对时各公司条件的指纹）、`opp_company_quals`（从宜搭同步的资质，每次同步整表替换；最近一次同步的结果在 settings 的 `opportunities.yida_sync`）、`opp_push_groups`（推送群）、`opp_pushes`（推送记录：每期信息表 `g<群>:sheet:<日期>:am|pm` 一行，`items` 记它列的项目；群收到过的公告 `g<群>:notice:<公告>` 一行；删群时保留历史记录，已发信息表链接仍可打开）。无关和没筛的项目保留 90 天，相关和待确认的一直保留。附件原文件不保存，需要时到原公告下载。

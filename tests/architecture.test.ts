@@ -156,7 +156,7 @@ test("backend directories keep decoupled boundaries and shutdownSignal has one s
 
 // Public routes read through the public read faces; the rest are the reader's own writes (feedback) and
 // the image proxy. Admin and ingest routes may call any backend use case.
-const PRIVATE_ROUTES = new Set(["admin-auth.ts", "ingest.ts"]);
+const PRIVATE_ROUTES = new Set(["admin.ts", "admin-auth.ts", "ingest.ts"]);
 const PUBLIC_READS = [
   /^publication\//, /^site\//, /^lib\//, /^config\.ts$/, /^operations\/feedback\.ts$/, /^media\//, /^jobs\/queue\.ts$/, /^modules\.ts$/,
 ];
@@ -296,8 +296,8 @@ test("article identifiers use the same format at every entry point", () => {
 // `ServerModule.tables`, keeping the open-source export free of production-only module and table names.
 const ENGINE_TABLE_RETENTION: Readonly<Record<string, TableRetentionClass>> = {
   // Pending blue/green removal (engine web admin login retired).
-  admin_sessions: "pending_removal",
-  admin_users: "pending_removal",
+  admin_sessions: "bounded",
+  admin_users: "core",
   // Automatically pruned or payload-compacted by daily retention (operations/retention.ts) / refresh.
   articles: "bounded",
   deliveries: "bounded",
@@ -325,6 +325,7 @@ const ENGINE_TABLE_RETENTION: Readonly<Record<string, TableRetentionClass>> = {
   fact_articles: "core",
   facts: "core",
   feedback: "core",
+  model_providers: "core",
   grouping_overrides: "core",
   media_displays: "core",
   notify_targets: "core",
@@ -818,6 +819,7 @@ test("web browser storage goes through lib/browser-storage.ts and filters cross-
   const directStorageAllowed = new Set([
     "apps/web/app/lib/browser-storage.ts",
     "apps/web/app/lib/local-state.ts", // inline APPEARANCE_BOOT_SCRIPT executed before module boot
+    "apps/web/app/lib/access-browser.ts", // session revocation and removal of stale private data before hydration
     "apps/web/app/lib/render-recovery.ts", // early crash-recovery boot path
   ]);
   const direct = webSources(/\.tsx?$/)
@@ -869,10 +871,13 @@ test("public web loaders use loadOr404, meta titles use titled/pageMeta, and tou
 
   const { MODULES } = await import("@aihot/site/modules");
   const adminModuleFiles = new Set(
-    MODULES.flatMap((m) => (m.pages ?? []).flatMap((p) => ("layout" in p ? p.pages : [p])).filter((p) => p.admin).map((p) => `modules/${m.name}/${p.file}`)),
+    MODULES.flatMap((m) => [
+      ...(m.adminPages ?? []),
+      ...(m.pages ?? []).flatMap((p) => ("layout" in p ? p.pages : [p])).filter((p) => p.admin),
+    ].map((p) => `modules/${m.name}/${p.file}`)),
   );
   const nonAdminRoutes = [...sources("apps/web/app/routes", /\.tsx$/), ...moduleWeb(/\.tsx$/)]
-    .filter(({ file }) => file !== "apps/web/app/routes/admin/module-layout.tsx" && !adminModuleFiles.has(file));
+    .filter(({ file }) => !file.startsWith("apps/web/app/routes/admin/") && file !== "apps/web/app/routes/admin-login.tsx" && !adminModuleFiles.has(file));
   const manualMeta = nonAdminRoutes
     .filter(({ text }) => {
       const clean = stripComments(text);

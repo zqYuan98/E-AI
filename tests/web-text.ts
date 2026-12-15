@@ -6,6 +6,8 @@ const CJK = /[\u3400-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]/;
 
 /** Web code with no English edition, and why. Everything else a reader can reach in English is checked. */
 export const CHINESE_ONLY: Array<{ pattern: RegExp; why: string }> = [
+  { pattern: /^apps\/web\/app\/(?:routes\/admin(?:\/|-login\.)|features\/admin\/)/, why: "the deployed back office is Chinese only" },
+  { pattern: /^modules\/(?:access|channels|opportunities|policy|research|tender|usage)\/web(?:\/|\.tsx)/, why: "the member site modules have no routes under /en" },
   { pattern: /^apps\/web\/app\/routes\/admin\/module-layout\.tsx$/, why: "the back office shell is for the owner only" },
   { pattern: /^apps\/web\/app\/routes\/(?:terms|privacy)\.tsx$/, why: "the terms and the privacy notice stay as they are; English pages link to them (2026-11-24)" },
   { pattern: /^modules\/codex-reset\/web\/agent\.tsx$/, why: "the module’s machine-readable answers are in Chinese" },

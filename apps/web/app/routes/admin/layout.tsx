@@ -5,7 +5,8 @@ import { webModules } from "../../site-modules";
 import type { AdminNavEntry } from "../../modules";
 import { Suspense } from "react";
 import { ADMIN, SITE } from "@aihot/site";
-import { Await, data, Link, Outlet, useLocation, useNavigation, type ShouldRevalidateFunction } from "react-router";
+import { Await, data, Outlet, useLocation, useNavigation, type ShouldRevalidateFunction } from "react-router";
+import { Link } from "../../lib/link";
 import type { Route } from "./+types/layout";
 import { RingMark } from "@aihot/site/brand/Logo.tsx";
 import { NavigationProgress } from "../../components/shell/Chrome";
@@ -134,9 +135,9 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
         <div className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur lg:hidden">
           <div className="flex items-center gap-2 px-4 pt-3">
             <RingMark className="size-5 text-accent" />
-            <span className="text-[14px] font-semibold text-ink">{`${SITE.name} 后台`}</span>
-            {me.dev && <span className="rounded bg-amber/15 px-1.5 text-[11px] font-medium text-amber">开发</span>}
-            <div className="ml-auto flex items-baseline gap-3 text-[12.5px]"><Link to="/" reloadDocument className="text-ink-4 hover:text-ink-2">返回阅读站</Link><AdminLogout csrf={me.csrf} /></div>
+            <span className="text-ui-body-sm font-semibold text-ink">{`${SITE.name} 后台`}</span>
+            {me.dev && <span className="rounded-mark bg-amber/15 px-1.5 text-ui-caption-sm font-medium text-amber">开发</span>}
+            <div className="ml-auto flex items-baseline gap-3 text-ui-caption-lg"><Link to="/" reloadDocument className="text-ink-4 hover:text-ink-2">返回阅读站</Link><AdminLogout csrf={me.csrf} /></div>
           </div>
           <nav className="scrollbar-none flex gap-1 overflow-x-auto px-3 py-2">
             {flat.map((i) => {

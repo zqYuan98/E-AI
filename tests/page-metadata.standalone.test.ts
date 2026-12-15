@@ -1,3 +1,5 @@
+import { describe } from "node:test";
+import { ACCESS } from "../apps/web/app/lib/access.ts";
 /// <reference lib="dom" />
 // Failure modes recorded before the metadata change:
 // - filtered/search feeds compete with their parent or canonicalize to different content;
@@ -95,6 +97,8 @@ const api = createServer((req, res) => {
   res.statusCode = 404;
   send({ code: "not_found" });
 });
+// Anonymous page fixtures run with the public build in apps/web/tests/check-isolated.ts.
+describe("public pages", { skip: ACCESS ? "runs in the public fixture" : false }, () => {
 before(async () => { web = await startWebServer(api); });
 after(async () => { await web?.stop(); });
 
@@ -126,7 +130,7 @@ test("feed navigation in both languages shares the same functional links across 
 });
 
 test("filtered feeds keep their exact content address but leave indexing to the public landing pages", async () => {
-  for (const base of ["/", "/all"]) for (const query of ["channel=news", "category=ai-models", "tag=Agent", "channel=x&category=paper&tag=Agent"]) {
+  for (const base of ["/", "/all"]) for (const query of ["channel=news", "category=models", "tag=Agent", "channel=x&category=research&tag=Agent"]) {
     const $ = await page(`${base}?${query}&utm_source=fixture&anchorAt=old&deep=1`);
     assert.equal($("meta[name=robots]").attr("content"), "noindex, follow", `${base}?${query}`);
     assert.equal($("link[rel=canonical]").attr("href"), `${web.origin}${base}?${query}`);
@@ -367,4 +371,6 @@ test("every emitted JSON-LD script is a top-level object with a string @context 
       assert.equal((parsed["@context"] as string).toLowerCase(), "https://schema.org");
     }
   }
+});
+
 });

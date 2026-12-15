@@ -19,7 +19,7 @@ function When({ m, now }: { m: Moment; now: string | null }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <span className="num font-medium">{momentText(m)}</span>
-      {left && <span className={`rounded-full px-2 py-px text-[12px] font-medium ${URGENCY_CLASS[left.urgency]}`}>{left.text}</span>}
+      {left && <span className={`rounded-full px-2 py-px text-ui-caption font-medium ${URGENCY_CLASS[left.urgency]}`}>{left.text}</span>}
     </span>
   );
 }
@@ -31,8 +31,8 @@ function Block({ data }: { data: unknown }) {
   if (!f.deadline && !f.signup && !f.amount && !f.purchaser && !f.winner) return null;
   const quotes = [f.deadline, f.signup, f.amount].flatMap((q) => (q ? [q.quote] : []));
   return (
-    <section aria-label="标讯要素" className="mt-5 rounded-card border border-line bg-surface px-4 py-3.5 text-[14px] leading-6">
-      <div className="mb-2 flex flex-wrap items-center gap-x-2 text-[12px] text-ink-4">
+    <section aria-label="标讯要素" className="mt-5 rounded-card border border-line bg-surface px-4 py-3.5 text-ui-body-sm leading-6">
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 text-ui-caption text-ink-4">
         <span className="font-semibold text-accent">标讯要素</span>
         {f.stage && <span>{STAGE_LABELS[f.stage]}</span>}
         {f.region && <span>· {f.region}</span>}
@@ -47,12 +47,12 @@ function Block({ data }: { data: unknown }) {
         {f.projectNo && <Line label="项目编号"><span className="mono">{f.projectNo}</span></Line>}
       </dl>
       {quotes.length > 0 && (
-        <details className="mt-2 text-[12.5px] text-ink-3">
+        <details className="mt-2 text-ui-caption-lg text-ink-3">
           <summary className="cursor-pointer select-none text-ink-4 hover:text-ink-2">核对公告原文</summary>
           <ul className="mt-1 space-y-1">{quotes.map((q) => <li key={q}>“{q}”</li>)}</ul>
         </details>
       )}
-      <p className="mt-1.5 text-[11.5px] leading-5 text-ink-4">从公告原文自动识别，以原文和之后的变更公告为准。</p>
+      <p className="mt-1.5 text-ui-caption-md leading-5 text-ink-4">从公告原文自动识别，以原文和之后的变更公告为准。</p>
     </section>
   );
 }

@@ -254,7 +254,7 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
               {configError && <div className="mt-1 text-ui-caption-lg text-hot">{configError}</div>}
             </div>
             {moved && changes > 0 && (
-              <div className="mt-4 flex flex-wrap items-center gap-2 rounded-card bg-amber/10 px-4 py-2.5 text-[13px] text-ink-2 ring-1 ring-amber/25">
+              <div className="mt-4 flex flex-wrap items-center gap-2 rounded-card bg-amber/10 px-4 py-2.5 text-ui-label text-ink-2 ring-1 ring-amber/25">
                 <span className="mr-auto">
                   这个信源刚被更新（{fieldNames(moved.changed)}）：没改过的项已换成最新值，你未保存的修改还在
                   {moved.both.length > 0 && `；${fieldNames(moved.both)}两边都改过，保存会用你的`}。
@@ -263,7 +263,7 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
               </div>
             )}
             <div className="mt-4 flex items-center justify-end gap-2">
-              {changes > 0 && <span className="text-[12.5px] text-ink-3">{changes} 项改动未保存</span>}
+              {changes > 0 && <span className="text-ui-caption-lg text-ink-3">{changes} 项改动未保存</span>}
               <Button tone="ghost" disabled={!changes} onClick={reset}>还原</Button>
               <Button tone="primary" disabled={!changes} onClick={() => patch() && setDialog("save")}>保存</Button>
             </div>

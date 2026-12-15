@@ -1,9 +1,10 @@
+import { BEIJING_OFFSET_MS } from "@aihot/contracts/time";
 // 招采申报在网页上的说法：日期、截止倒计时、金额。倒计时按接口给的“现在”算，服务器和浏览器渲染出来一样。
 import type { Moment } from "../types.ts";
 
 const DAY = 86_400_000;
 /** The Beijing wall clock of a moment, read with getUTC*. */
-const beijing = (ms: number) => new Date(ms + 8 * 3600_000);
+const beijing = (ms: number) => new Date(ms + BEIJING_OFFSET_MS);
 
 /** “12月18日 09:00”；原文只写了日期的是“12月18日”。 */
 export function momentText(m: Moment): string {

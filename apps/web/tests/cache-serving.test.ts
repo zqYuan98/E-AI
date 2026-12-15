@@ -7,7 +7,7 @@ import { test, type TestContext } from "node:test";
 import inject from "light-my-request";
 import { MODULES } from "@aihot/site/modules";
 import { pollFor } from "../../../tests/poll.ts";
-import { createWebServer } from "../server.ts";
+import { createWebServer, reportsDocumentReads } from "../server.ts";
 import { SsrCache } from "../app/lib/ssr-cache.server.ts";
 import { enqueueDocumentRead, flushDocumentReads } from "../app/lib/bot-reads.server.ts";
 import { proxyToApi } from "../app/lib/api-proxy.server.ts";
@@ -274,7 +274,7 @@ test("home search redirects preserve the original query while ordinary public pa
   assert.equal(redirect.headers.location, "/all" + query);
 });
 
-test("cold documents and cached 200/304 bot reads reach the same 15-second batch", { skip: !MODULES.length && "no module reports document reads" }, async (t) => {
+test("cold documents and cached 200/304 bot reads reach the same 15-second batch", { skip: !reportsDocumentReads && "no module reports document reads" }, async (t) => {
   const { get } = await site(t);
   t.mock.timers.enable({ apis: ["setInterval"] });
   const posts: Array<{ headers: Record<string, string>; status: number; count: number }[]> = [];

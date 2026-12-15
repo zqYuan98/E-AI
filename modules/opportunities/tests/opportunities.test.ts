@@ -21,7 +21,7 @@ import { opportunities } from "../server.ts";
 import { discoverCycle, processCycle } from "../backend/run.ts";
 import { formatCeiling, pushSheet, sheetSlot, sitePage } from "../backend/push.ts";
 import { appliesTo, isBoilerplate, itemRequirements, splitCombined, summarize } from "../backend/requirements.ts";
-import { deadlineAt, isExpired, packageLabel, platformOf } from "../backend/store.ts";
+import { deadlineAt, exportOpportunities, listOpportunities, isExpired, packageLabel, platformOf } from "../backend/store.ts";
 import { verified } from "../backend/details.ts";
 import { DEFAULT_PROFILE, matchKeywords, validateProfile } from "../backend/profile.ts";
 import type { FetcherItem, FetcherNotice, FetcherResult } from "../types.ts";
@@ -349,7 +349,7 @@ test("tender notices from other platforms join as one project each, split by pla
     ('opp-csg-result', '南方电网供应链·中标候选人公示', 'rss', 'T1', 'editorial', ${["中标", "南网"]}, '2100-01-01'),
     ('opp-pc-tender', '中国电建阳光采购网·招采公告', 'rss', 'T1', 'editorial', ${["招标", "中国电建"]}, '2100-01-01')`;
   const add = async (sourceId: string, n: string, title: string, bodyText: string) =>
-    (await upsertMaterial({ sourceId, url: `https://example.com/opp-${n}`, title, bodyText, bodyStatus: "ok", via: "fetch", publishedAt: new Date() })).articleId;
+    (await upsertMaterial({ sourceId, url: `https://example.com/opp-${n}`, title, bodyText, bodyStatus: "ok", via: "fetch", publishedAt: new Date(Date.now() - 60_000) })).articleId;
   const backlog = await add("opp-csg-tender", "0", "示例供电局存量视频监控项目招标公告", TEXT);
   await processCycle();
   const [first] = await sql<{ backfill: boolean; screened: boolean }[]>`SELECT backfill, screened FROM opp_notices WHERE id = ${`web-${backlog}`}`;
@@ -443,13 +443,16 @@ test("each group gets only the directions and platforms it chose, from when it w
   assert.deepEqual([shown.sent, shown.webhookHint, shown.sources], [1, "…456789", ["ecp"]]);
   assert.deepEqual(admin.json().notices.find((n: { id: string }) => n.id === "ecp-7001_2018032900295987").pushedGroups, ["商务部投标群", "运检方向群"]);
 
-  // 修改时 Webhook 和密钥留空沿用原来的；删掉群连同它的推送记录。
+  // 修改时 Webhook 和密钥留空沿用原来的；删掉群后已发的信息表仍可打开。
   assert.equal((await app.inject({ method: "POST", url: `/api/admin/opportunities/groups/${g!.id}`, headers,
     payload: { ...payload, name: "运检群", webhook: "", secret: "", reason: "改名" } })).statusCode, 200);
   const [kept] = await sql<{ name: string; secret: string }[]>`SELECT name, secret FROM opp_push_groups WHERE id = ${g!.id}`;
   assert.deepEqual({ ...kept }, { name: "运检群", secret: "SEC-second" });
   assert.equal((await app.inject({ method: "POST", url: `/api/admin/opportunities/groups/${g!.id}/delete`, headers, payload: { reason: "测试完" } })).statusCode, 200);
-  assert.equal((await sql`SELECT 1 FROM opp_pushes WHERE key LIKE ${`${second}:%`}`).length, 0);
+  const [sentSheet] = await sql<{ key: string }[]>`SELECT key FROM opp_pushes WHERE key LIKE ${`${second}:sheet:%`}`;
+  const history = (await app.inject({ url: `/api/site/opportunities?sheet=${encodeURIComponent(sentSheet!.key)}`, headers: { cookie: adminCookie } })).json();
+  assert.equal(history.items.length, 1);
+  assert.match(history.sheet.title, /推送群已删除/);
 });
 
 test("the sheet reminds of projects sent before whose deadline is within 48 hours", async () => {
@@ -634,4 +637,23 @@ test("match summary: the company that falls short least is suggested, but none w
   assert.deepEqual([two([{ met: [], unmet: [] }]).company, two([{ met: [], unmet: [] }]).level], ["", "unknown"], "nothing known about anyone: no suggestion");
   assert.deepEqual([two([{ met: [], unmet: [0, 1] }]).company, two([{ met: [], unmet: [0, 1] }]).level], ["", "low"], "everyone falls short");
   assert.deepEqual([two([{ met: [0, 1], unmet: [] }, { met: [], unmet: [] }]).company, two([{ met: [0, 1], unmet: [] }, { met: [], unmet: [] }]).level], ["", "medium"]);
+});
+
+test("商机和导出按截止时间排序，历史项目按筛选计数，截止不明不误标为已截止", async () => {
+  const now = new Date("2026-12-15T03:00:00Z");
+  const cases = [["late", "2026-12-17"], ["today", "2026-12-15"], ["past", "2026-12-15 10:59"], ["unknown", "详见文件"], ["old", ""]] as const;
+  for (const [id, stamp] of cases) {
+    const discovered = new Date(+now - (id === "old" ? 22 : 1) * 86400000);
+    await sql`INSERT INTO opp_notices (id, source, url, title, file_deadline, discovered_at)
+      VALUES (${id}, 'ecp', 'https://example.invalid', '时间筛选测试', ${stamp}, ${discovered})`;
+    await sql`INSERT INTO opp_items (notice_id, ordinal, project_name, verdict) VALUES (${id}, 1, ${id}, 'relevant')`;
+  }
+  const q = { q: "时间筛选测试" };
+  const current = await listOpportunities(q, [], now);
+  assert.deepEqual([current.total, current.archived], [3, 2]);
+  assert.deepEqual(current.items.map((i) => i.noticeId), ["today", "late", "unknown"]);
+  assert.deepEqual((await exportOpportunities(q, [], now)).map((i) => i.id), current.items.map((i) => i.id));
+  const all = await listOpportunities({ ...q, past: "1" }, [], now);
+  assert.deepEqual(all.items.map((i) => i.noticeId), ["today", "late", "unknown", "past", "old"]);
+  assert.deepEqual(all.items.filter((i) => i.expired).map((i) => i.noticeId), ["past"]);
 });

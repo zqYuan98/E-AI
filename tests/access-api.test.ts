@@ -1,7 +1,7 @@
 import { gate, tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
+import { pollFor } from "./poll.ts";
 import type { AccessPrincipal } from "@aihot/contracts/access";
 import { config } from "@aihot/backend/config";
 import { closeDb, sql } from "@aihot/backend/db";
@@ -252,15 +252,13 @@ test("members cannot write business data or call MCP POST; forged cookies and de
 
 /** Observe real PostgreSQL lock waits, rather than hope two password hashes finish in an order. */
 async function waitForMemberLocks(count: number) {
-  for (let i = 0; i < 200; i++) {
+  await pollFor(async () => {
     const [row] = await sql<{ count: number }[]>`
       SELECT count(*)::int AS count FROM pg_stat_activity
       WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'
         AND query LIKE '%FROM access_members WHERE id =%FOR UPDATE%'`;
-    if (row!.count >= count) return;
-    await delay(25);
-  }
-  throw new Error(`Expected ${count} member-row lock waiters`);
+    return row!.count >= count;
+  }, `${count} member-row lock waiters`);
 }
 
 for (const operation of ["reset", "disable"] as const) test(`${operation} racing an old-password login cannot leave a usable or newly inserted old session`, async () => {

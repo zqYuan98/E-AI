@@ -1,3 +1,4 @@
+import { BEIJING_OFFSET_MS } from "@aihot/contracts/time";
 // 标讯要素：从招采公告的原文里认出公告阶段、投标截止、报名截止、金额（预算、最高限价或中标金额）、采购人、代理机构、
 // 中标人、项目编号和地区。字段词表借鉴开源项目「招投标大师」（github.com/Lappercn/tender-master，MIT）的
 // crawl/extract.py，按本站真实采集到的正文重写：只认带标签、紧挨着值的写法，认不准就不给，不猜；
@@ -74,8 +75,8 @@ function moment(m: RegExpExecArray, at = 1): { iso: string; day: boolean; ms: nu
   const c = clock(m[at + 4], m[at + 3]);
   if (c === null) return null;
   const day = c === undefined;
-  const ms = !c || c.h === 24 ? Date.UTC(y, mo - 1, d, 23 - 8, 59, 59) : Date.UTC(y, mo - 1, d, c.h - 8, c.m, c.s);
-  const check = new Date(ms + 8 * 3600_000);
+  const ms = !c || c.h === 24 ? Date.UTC(y, mo - 1, d, 23, 59, 59) - BEIJING_OFFSET_MS : Date.UTC(y, mo - 1, d, c.h, c.m, c.s) - BEIJING_OFFSET_MS;
+  const check = new Date(ms + BEIJING_OFFSET_MS);
   if (check.getUTCDate() !== d) return null; // 2 月 30 日之类
   return { iso: new Date(ms).toISOString(), day, ms };
 }

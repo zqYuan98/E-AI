@@ -7,6 +7,7 @@ import type { WorkOptions } from "pg-boss";
 import type { z } from "zod";
 import type { MentionTarget } from "@aihot/contracts/mentions";
 import type { Brand } from "@aihot/contracts/site";
+import type { Fragment } from "postgres";
 import type { Db } from "./db.ts";
 import { engineL0Routes, type L0SnapshotRoute, type PublicCacheScope } from "@aihot/contracts/http-cache";
 import { notifyPublicCache } from "./lib/cache-notify.ts";
@@ -269,6 +270,8 @@ export interface Previewer {
 export type TableRetentionClass = "bounded" | "core" | "pending_removal";
 
 export interface ServerModule {
+  /** Public list queries, used only to omit empty destinations from member navigation. */
+  readerLists?: (now: Date) => Record<string, Fragment>;
   /** Its folder under modules/. */
   name: string;
   /**

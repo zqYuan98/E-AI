@@ -199,7 +199,7 @@ export function card(i: CardRow, now: Date): OpportunityCard {
 
 const VIEWS: Record<string, Verdict[]> = { focus: ["relevant", "maybe"], relevant: ["relevant"], maybe: ["maybe"], all: ["relevant", "maybe", "irrelevant"] };
 
-export interface ListQuery { view?: string; source?: string; line?: string; q?: string; page?: number; sheet?: string }
+export interface ListQuery { past?: string; view?: string; source?: string; line?: string; q?: string; page?: number; sheet?: string }
 
 export const cardColumns = () => sql`i.*, i.id::text AS id, n.title AS notice_title, n.url AS notice_url, n.source, n.source_name, n.batch, n.file_deadline,
   n.opening_time, n.discovered_at, n.buyer AS notice_buyer, n.details`;
@@ -219,17 +219,19 @@ async function loadSheet(key: string): Promise<{ ids: string[]; title: string; s
   const [row] = await sql<{ items: unknown[]; created_at: Date; name: string | null }[]>`
     SELECT p.items, p.created_at, g.name FROM opp_pushes p LEFT JOIN opp_push_groups g ON g.id = ${Number(m[1])} WHERE p.key = ${key}`;
   if (!row) return null;
-  const title = [`${m[2]} ${m[3] === "am" ? "早间" : "晚间"}信息表`, row.name].filter(Boolean).join(" · ");
+  const title = [`${m[2]} ${m[3] === "am" ? "早间" : "晚间"}信息表`, row.name ?? "推送群已删除"].filter(Boolean).join(" · ");
   return { ids: row.items.map(String).slice(0, SHEET_MAX), title, sentAt: row.created_at.toISOString() };
 }
 
-/** 列表和导出共用的筛选条件；按信息表列出时只看那条消息里的项目。 */
-async function filters(q: ListQuery, lines: string[]) {
+/** 先按公告汇总匹配数，每份公告只解析一次截止时间。列表、导出和推送共用 deadlineAt。 */
+async function projectPage(q: ListQuery, lines: string[], now: Date, offset: number, limit: number) {
   if (q.sheet) {
     const sheet = await loadSheet(q.sheet);
-    return { where: sql`i.id = ANY(${sheet?.ids ?? []}::bigint[])`, sheet };
+    const rows = sheet ? await sql<CardRow[]>`SELECT ${cardColumns()} FROM opp_items i JOIN opp_notices n ON n.id = i.notice_id
+      WHERE i.id = ANY(${sheet.ids}::bigint[])` : [];
+    return { rows, total: rows.length, archived: 0, sheet };
   }
-  const verdicts = VIEWS[q.view ?? "focus"] ?? VIEWS.focus!;
+  const verdicts = q.view && Object.hasOwn(VIEWS, q.view) ? VIEWS[q.view]! : VIEWS.focus!;
   const source = q.source && q.source.length <= 40 ? q.source : null;
   const line = q.line && lines.includes(q.line) ? q.line : null;
   const search = (q.q ?? "").trim().slice(0, 40);
@@ -237,32 +239,51 @@ async function filters(q: ListQuery, lines: string[]) {
   const where = sql`i.verdict = ANY(${verdicts}) AND (${source}::text IS NULL OR ${platformSql()} = ${source})
     AND (${line}::text IS NULL OR i.line = ${line})
     AND (${search} = '' OR i.project_name ILIKE ${like} OR i.package_name ILIKE ${like} OR i.scope ILIKE ${like} OR i.buyer ILIKE ${like} OR n.buyer ILIKE ${like} OR n.title ILIKE ${like} OR n.source_name ILIKE ${like})`;
-  return { where, sheet: null };
+  const notices = await sql<{ id: string; deadline: string; discovered_at: Date; count: number }[]>`
+    SELECT n.id, n.discovered_at, count(*)::int AS count,
+      coalesce(nullif(n.file_deadline, ''), nullif(n.details #>> '{times,bidDeadline}', ''), n.details #>> '{times,signupDeadline}', '') AS deadline
+    FROM opp_items i JOIN opp_notices n ON n.id = i.notice_id WHERE ${where} GROUP BY n.id`;
+  const since = now.getTime() - 21 * 86_400_000;
+  let total = 0, archived = 0;
+  const ordered = notices.map((n) => {
+    const due = deadlineAt(n.deadline)?.getTime();
+    const past = due === undefined ? n.discovered_at.getTime() < since : due < now.getTime();
+    if (past) archived += n.count;
+    return { ...n, past, due };
+  }).filter((n) => !n.past || q.past === "1").sort((a, b) =>
+    Number(a.past) - Number(b.past)
+    || (a.past ? (b.due ?? 0) - (a.due ?? 0) : (a.due ?? Infinity) - (b.due ?? Infinity))
+    || b.discovered_at.getTime() - a.discovered_at.getTime() || a.id.localeCompare(b.id));
+  const ids: string[] = [];
+  let skip = 0;
+  for (const n of ordered) {
+    if (total < offset + limit && total + n.count > offset) {
+      if (!ids.length) skip = offset - total;
+      ids.push(n.id);
+    }
+    total += n.count;
+  }
+  const rows = ids.length ? await sql<CardRow[]>`
+    SELECT ${cardColumns()} FROM unnest(${ids}::text[]) WITH ORDINALITY page(id, pos)
+    JOIN opp_notices n ON n.id = page.id JOIN opp_items i ON i.notice_id = n.id
+    WHERE ${where} ORDER BY page.pos, i.ordinal, i.id LIMIT ${limit} OFFSET ${skip}` : [];
+  return { rows, total, archived, sheet: null };
 }
 
 export async function listOpportunities(q: ListQuery, lines: string[], now = new Date()): Promise<OpportunityListResponse> {
-  const { where, sheet } = await filters(q, lines);
-  const platforms = await listPlatforms();
-  if (q.sheet) {
-    const rows = await sql<CardRow[]>`SELECT ${cardColumns()} FROM opp_items i JOIN opp_notices n ON n.id = i.notice_id WHERE ${where}`;
-    const items = rows.map((r) => card(r, now)).sort(byDeadline);
-    return { items, total: items.length, page: 1, pages: 1, lines, platforms, sheet: sheet && { title: sheet.title, sentAt: sheet.sentAt } };
-  }
-  const page = Math.max(1, Math.min(Number.isInteger(q.page) ? q.page! : 1, 1000));
-  const [count] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM opp_items i JOIN opp_notices n ON n.id = i.notice_id WHERE ${where}`;
-  const rows = await sql<CardRow[]>`
-    SELECT ${cardColumns()} FROM opp_items i JOIN opp_notices n ON n.id = i.notice_id WHERE ${where}
-    ORDER BY n.discovered_at DESC, i.ordinal LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`;
-  const total = count?.n ?? 0;
-  return { items: rows.map((r) => card(r, now)), total, page, pages: Math.max(1, Math.ceil(total / PAGE)), lines, platforms, sheet: null };
+  const page = q.sheet ? 1 : Math.max(1, Math.min(Number.isInteger(q.page) ? q.page! : 1, 1000));
+  const [{ rows, total, archived, sheet }, platforms] = await Promise.all([
+    projectPage(q, lines, now, (page - 1) * PAGE, PAGE), listPlatforms(),
+  ]);
+  const items = rows.map((r) => card(r, now));
+  if (sheet) items.sort(byDeadline);
+  return { items, total, archived, page, pages: q.sheet ? 1 : Math.max(1, Math.ceil(total / PAGE)), lines, platforms,
+    sheet: sheet && { title: sheet.title, sentAt: sheet.sentAt } };
 }
 
 /** 导出 Excel：和列表同样的筛选（或一期信息表），最多 2000 个项目。 */
 export async function exportOpportunities(q: ListQuery, lines: string[], now = new Date()): Promise<Array<OpportunityCard & { scope: string }>> {
-  const { where } = await filters(q, lines);
-  const rows = await sql<CardRow[]>`
-    SELECT ${cardColumns()} FROM opp_items i JOIN opp_notices n ON n.id = i.notice_id WHERE ${where}
-    ORDER BY n.discovered_at DESC, i.ordinal LIMIT ${EXPORT_MAX}`;
+  const { rows } = await projectPage(q, lines, now, 0, EXPORT_MAX);
   const out = rows.map((r) => ({ ...card(r, now), scope: scopeOf(r) }));
   return q.sheet ? out.sort(byDeadline) : out;
 }
@@ -321,4 +342,8 @@ export async function retention(): Promise<Record<string, unknown>> {
   const notices = await sql`DELETE FROM opp_notices n WHERE discovered_at < now() - interval '90 days'
     AND NOT EXISTS (SELECT 1 FROM opp_items i WHERE i.notice_id = n.id)`;
   return { opportunityItemsRemoved: items.count, opportunityNoticesRemoved: notices.count };
+}
+
+export function readerLists() {
+  return { "/opportunities": sql`SELECT 1 FROM opp_items WHERE verdict IN ('relevant', 'maybe')` };
 }

@@ -1,3 +1,4 @@
+import { ACCESS } from "../lib/access";
 import { Fragment, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { IntentLink } from "../components/ui/IntentLink";
 import { useLoaderData } from "react-router";
@@ -133,7 +134,7 @@ function stagesOf(stats: SiteStats | null, t: Translate): Stage[] {
       title: t("成刊", "Publish"),
       figure: stats && <Figure n={stats.dailies} unit={t(REPORTS.metricUnits.reportsCovered, unitEn(stats.dailies, units?.reportsCovered, REPORTS.metricUnits.reportsCovered))} />,
       text: t(ABOUT.steps.publish, EN?.steps.publish ?? ABOUT.steps.publish),
-      note: t("也可以用 RSS、API、MCP 订阅", "Also available via RSS, API and MCP"),
+      note: ACCESS ? t("可按日期回看日报、周报和月报", "Browse daily, weekly and monthly reports by date") : t("也可以用 RSS、API、MCP 订阅", "Also available via RSS, API and MCP"),
     },
   ];
 }

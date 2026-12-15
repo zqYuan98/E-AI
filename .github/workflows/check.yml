@@ -70,12 +70,6 @@ jobs:
         run: npm run typecheck
       - name: Build web
         run: npm run build -w @aihot/web
-      - name: Browser test engines
-        run: npx playwright install --with-deps chromium webkit
-      - name: Web tests
-        # Internal (access module) and public-site suites, each in its own isolated copy of the sources.
-        run: node apps/web/tests/check-isolated.ts "$GITHUB_WORKSPACE" both
-
       # Each test file runs on its own copy of aihot_ci (tests/databases.ts), which the run migrates and
       # leaves empty; the smoke check then reads that empty database.
       - name: Backend tests
@@ -117,7 +111,7 @@ jobs:
       - name: Browser test engines
         run: npx playwright install --with-deps chromium webkit
       - name: Web tests
-        run: npm run test:web
+        run: node apps/web/tests/check-isolated.ts "$GITHUB_WORKSPACE" both
 
   # Required status check name on main: passes only when both parallel suites succeed.
   check:

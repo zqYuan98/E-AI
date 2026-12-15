@@ -58,7 +58,7 @@ function BudgetRow({ b }: { b: AdminSettings["budgets"][number] }) {
   const name = SERVICE_LABEL[b.service] ?? b.service;
   return (
     <tr className="border-b border-line/70 last:border-0">
-      <td className="px-3 py-2 text-[13px]" title={b.service}>{name}</td>
+      <td className="px-3 py-2 text-ui-label" title={b.service}>{name}</td>
       {(["perMinute", "perHour", "perDay"] as const).map((k) => (
         <td key={k} className="px-3 py-2">
           <Input type="number" min={0} className="!w-24 !py-1 text-right" value={v[k]} onChange={(e) => setV({ ...v, [k]: Number(e.target.value) })} />
@@ -118,11 +118,11 @@ function RunSwitches({ switches }: { switches: AdminSettings["switches"] }) {
           return (
             <div key={w.name} className="flex items-start justify-between gap-3 rounded-card p-3 ring-1 ring-line">
               <div>
-                <div className="flex items-center gap-2 text-[14px] font-medium text-ink">
+                <div className="flex items-center gap-2 text-ui-body-sm font-medium text-ink">
                   {meta.label}
                   {!w.allowed ? <Badge tone="bad">服务器已禁用</Badge> : w.running ? <Badge tone="ok">运行中</Badge> : <Badge tone="warn">已暂停</Badge>}
                 </div>
-                <p className="mt-1 text-[12.5px] leading-5 text-ink-3">
+                <p className="mt-1 text-ui-caption-lg leading-5 text-ink-3">
                   {!w.allowed ? <>服务器 .env 里 <span className="font-mono">{meta.env}</span> 不是 true，后台不能打开。</> : w.running ? meta.on : meta.off}
                 </p>
               </div>
@@ -170,17 +170,17 @@ function EmbeddingService({ e }: { e: AdminSettings["embedding"] }) {
       className="mb-5"
       right={!fromEnv && <Button size="sm" tone={e.stored ? "secondary" : "primary"} onClick={edit}>{e.stored ? "编辑" : "配置"}</Button>}
     >
-      <p className="text-[13px] leading-6 text-ink-3">
+      <p className="text-ui-label leading-6 text-ink-3">
         把讲同一件事的多篇报道归到一起、算热度，靠文字向量判断相似。没有配置时只能按字面重合度判断，同一事件的报道常常归不到一起，热点榜会偏低。
       </p>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-ui-label">
         {e.inUse ? (
           <>
             <Badge tone="ok">使用中</Badge>
-            <span className="font-mono text-[12px] text-ink-2">{e.inUse.model}</span>
-            <span className="font-mono text-[11.5px] text-ink-4">{e.inUse.baseUrl}</span>
+            <span className="font-mono text-ui-caption text-ink-2">{e.inUse.model}</span>
+            <span className="font-mono text-ui-caption-md text-ink-4">{e.inUse.baseUrl}</span>
             {fromEnv && <Badge tone="info">服务器环境变量配置，页面只读</Badge>}
-            {!fromEnv && e.stored && <span className="font-mono text-[11.5px] text-ink-3">密钥 {e.stored.keyHint}</span>}
+            {!fromEnv && e.stored && <span className="font-mono text-ui-caption-md text-ink-3">密钥 {e.stored.keyHint}</span>}
           </>
         ) : e.stored && !e.stored.enabled ? (
           <Badge tone="warn">已停用</Badge>
@@ -193,7 +193,7 @@ function EmbeddingService({ e }: { e: AdminSettings["embedding"] }) {
           <Button size="sm" busy={pending === "embed-check"} onClick={async () => { const r = await run<{ ok: boolean; ms: number; dims: number | null; error: string | null }>("POST", "/api/admin/embedding/test", {}, { label: "embed-check", revalidate: false }); if (r) setChecked(r); }}>测试连通</Button>
         )}
       </div>
-      {checked && <p className={`mt-2 text-[13px] ${checked.ok ? "text-ink-2" : "text-hot"}`}>{checked.ok ? `可用，返回 ${checked.dims} 维向量，耗时 ${(checked.ms / 1000).toFixed(1)} 秒。` : `调用失败：${checked.error}`}</p>}
+      {checked && <p className={`mt-2 text-ui-label ${checked.ok ? "text-ink-2" : "text-hot"}`}>{checked.ok ? `可用，返回 ${checked.dims} 维向量，耗时 ${(checked.ms / 1000).toFixed(1)} 秒。` : `调用失败：${checked.error}`}</p>}
       <ReasonDialog
         open={open}
         title={e.stored ? "编辑向量服务" : "配置向量服务"}
@@ -210,7 +210,7 @@ function EmbeddingService({ e }: { e: AdminSettings["embedding"] }) {
         }}
       >
         <Field label="常用服务（自动填写地址、模型和维度）">
-          <select className="h-9 w-full rounded-control bg-surface px-2.5 text-[13.5px] ring-1 ring-line-strong" value="" onChange={(ev) => { const v = EMBEDDING_VENDORS.find((x) => x.name === ev.target.value); if (v) setForm((f) => ({ ...f, baseUrl: v.baseUrl, model: v.model, dims: String(v.dims) })); }}>
+          <select className="h-9 w-full rounded-control bg-surface px-2.5 text-ui-label-lg ring-1 ring-line-strong" value="" onChange={(ev) => { const v = EMBEDDING_VENDORS.find((x) => x.name === ev.target.value); if (v) setForm((f) => ({ ...f, baseUrl: v.baseUrl, model: v.model, dims: String(v.dims) })); }}>
             <option value="">选择后自动填写</option>
             {EMBEDDING_VENDORS.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
           </select>
@@ -221,8 +221,8 @@ function EmbeddingService({ e }: { e: AdminSettings["embedding"] }) {
         <Field label="API 密钥" hint={e.stored ? "不填就保留原来的密钥" : "只保存加密后的内容，保存后不能再查看"}>
           <Input type="password" autoComplete="off" value={form.apiKey} onChange={(ev) => setForm((f) => ({ ...f, apiKey: ev.target.value.trim() }))} placeholder={e.stored ? "不修改请留空" : "sk-…"} />
         </Field>
-        <label className="inline-flex items-center gap-2 text-[13px] text-ink-2"><input type="checkbox" checked={form.enabled} onChange={(ev) => setForm((f) => ({ ...f, enabled: ev.target.checked }))} />启用</label>
-        {error && <p role="alert" className="text-[13px] text-hot">{error}</p>}
+        <label className="inline-flex items-center gap-2 text-ui-label text-ink-2"><input type="checkbox" checked={form.enabled} onChange={(ev) => setForm((f) => ({ ...f, enabled: ev.target.checked }))} />启用</label>
+        {error && <p role="alert" className="text-ui-label text-hot">{error}</p>}
       </ReasonDialog>
     </Card>
   );

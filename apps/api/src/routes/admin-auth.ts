@@ -166,7 +166,7 @@ export function registerAdminAuth(app: FastifyInstance) {
     return reply.code(admin && !admin.dev && admin.userId !== null ? 204 : 401).send();
   });
 
-  app.post("/api/auth/logout", async (req, reply) => {
+  app.post("/api/auth/logout", { bodyLimit: 16 * 1024 }, async (req, reply) => {
     const admin = await sessionPrincipal(req.headers.cookie);
     if (!admin || admin.dev || admin.userId === null) return sendProblem(req, reply, { status: 401, code: "unauthorized", detail: "Sign in to the admin first." });
     if (!sameOrigin(req) || req.headers["x-csrf-token"] !== admin.csrf) {

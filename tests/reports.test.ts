@@ -74,7 +74,7 @@ test("a daily carries an uncovered hot story with an official post even when sel
   const signalSrcs = Array.from({ length: 5 }, (_, i) => `test-reports-sig-${i}-${T}`);
 
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, owner_entity_id, config, next_fetch_at)
-            VALUES (${officialSrc}, '公众号：千问APP（阿里）', 'mp_account', 'T1_5', 'editorial', 'qwen', ${sql.json({ publisherRole: "organization" })}, '2100-01-01'),
+            VALUES (${officialSrc}, '公众号：千问APP（阿里）', 'mp_account', 'T1_5', 'editorial', 'alibaba', ${sql.json({ publisherRole: "organization" })}, '2100-01-01'),
                    (${mediaSrc}, 'Media Outlet', 'rss', 'T2', 'editorial', null, '{}'::jsonb, '2100-01-01'),
                    (${mediaSrc2}, 'Media Outlet 2', 'rss', 'T2', 'editorial', null, '{}'::jsonb, '2100-01-01')`;
   for (const sid of signalSrcs) {
@@ -96,7 +96,7 @@ test("a daily carries an uncovered hot story with an official post even when sel
       via: "fetch", publishedAt: at, discoveredAt: at,
     });
     await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected)
-              VALUES (${articleId}, 1, 'rule', 'pass', 'ai-products', ${`标题 ${n}`}, ${`摘要 ${n}`}, ${opts.score}, ${Boolean(opts.selected)})`;
+              VALUES (${articleId}, 1, 'rule', 'pass', 'applications', ${`标题 ${n}`}, ${`摘要 ${n}`}, ${opts.score}, ${Boolean(opts.selected)})`;
     await sql`INSERT INTO fact_articles (fact_id, article_id, role) VALUES (${factId}, ${articleId}, 'report')`;
     await sql`INSERT INTO story_signals (story_id, article_id, participant_key, source_id, kind, observed_at)
               VALUES (${storyId}, ${articleId}, ${`p:${sourceId}`}, ${sourceId}, 'editorial', ${at})`;
@@ -126,51 +126,51 @@ test("a daily carries an uncovered hot story with an official post even when sel
 
   // 1. Uncovered hot story (1 official + 5 hot signals = 6 participants, score >= understandFloor): rescued as fillIn.
   const hotStory = await createStory("hot-launch");
-  const hotFact = await createFact(hotStory.id, "千问创作");
+  const hotFact = await createFact(hotStory.id, "千问");
   const hotItem = await addEditorial(officialSrc, hotStory.id, hotFact, { score: SELECTION.understandFloor + 11 });
   await addHotSignals(hotStory.id, 5);
 
   // 2. Low-score official post on a 6-participant story, even paired with a higher-scoring media report:
   // pickRepresentative still chooses the official post, so the fact must NOT be rescued by story heat.
   const lowStory = await createStory("low-score");
-  const lowFact = await createFact(lowStory.id, "千问创作");
+  const lowFact = await createFact(lowStory.id, "千问");
   const lowItem = await addEditorial(officialSrc, lowStory.id, lowFact, { score: SELECTION.understandFloor - 15 });
   const lowMediaItem = await addEditorial(mediaSrc, lowStory.id, lowFact, { score: SELECTION.understandFloor + 10 });
   await addHotSignals(lowStory.id, 5);
 
   // 2b. Official post right on the understandFloor boundary (analyze.ts requires strictly >): must NOT be rescued.
   const boundaryStory = await createStory("boundary-score");
-  const boundaryFact = await createFact(boundaryStory.id, "千问创作");
+  const boundaryFact = await createFact(boundaryStory.id, "千问");
   const boundaryItem = await addEditorial(officialSrc, boundaryStory.id, boundaryFact, { score: SELECTION.understandFloor });
   await addHotSignals(boundaryStory.id, 5);
 
   // 3. Non-official media report on a 6-participant story: must NOT be rescued.
   const mediaStory = await createStory("media-only");
-  const mediaFact = await createFact(mediaStory.id, "千问创作");
+  const mediaFact = await createFact(mediaStory.id, "千问");
   const mediaItem = await addEditorial(mediaSrc, mediaStory.id, mediaFact, { score: 71 });
   await addHotSignals(mediaStory.id, 5);
 
   // 4. Story already covered in yesterday's daily: a new unselected 1-source official follow-up must NOT ride on story heat.
   const coveredStory = await createStory("already-covered");
-  const prevFact = await createFact(coveredStory.id, "千问创作");
+  const prevFact = await createFact(coveredStory.id, "千问");
   const prevAt = editionAt("daily", prevDay, -60);
   const prevItem = await addEditorial(officialSrc, coveredStory.id, prevFact, { score: 75, selected: true, at: prevAt });
   await composeDaily(prevDay);
-  const followUpFact = await createFact(coveredStory.id, "千问创作");
+  const followUpFact = await createFact(coveredStory.id, "千问");
   const followUpItem = await addEditorial(officialSrc, coveredStory.id, followUpFact, { score: SELECTION.understandFloor + 5 });
   await addHotSignals(coveredStory.id, 5);
 
   // 5. Story already selected in today's window: an unselected sibling official fact must NOT be bolted on via story heat.
   const selectedStory = await createStory("already-selected");
-  const mainFact = await createFact(selectedStory.id, "千问创作");
+  const mainFact = await createFact(selectedStory.id, "千问");
   const selectedItem = await addEditorial(officialSrc, selectedStory.id, mainFact, { score: 80, selected: true });
-  const sideFact = await createFact(selectedStory.id, "千问创作");
+  const sideFact = await createFact(selectedStory.id, "千问");
   const sideItem = await addEditorial(officialSrc, selectedStory.id, sideFact, { score: SELECTION.understandFloor + 5 });
   await addHotSignals(selectedStory.id, 5);
 
   // 6. Fact-level editorial consensus (3 editorial participants on the fact, even below understandFloor): still rescued.
   const consensusStory = await createStory("fact-consensus");
-  const consensusFact = await createFact(consensusStory.id, "千问创作");
+  const consensusFact = await createFact(consensusStory.id, "千问");
   const consensusItem = await addEditorial(officialSrc, consensusStory.id, consensusFact, { score: SELECTION.understandFloor - 15 });
   await addEditorial(mediaSrc, consensusStory.id, consensusFact, { score: SELECTION.understandFloor - 10 });
   await addEditorial(mediaSrc2, consensusStory.id, consensusFact, { score: SELECTION.understandFloor - 10 });
@@ -206,7 +206,7 @@ test("a daily carries high-consensus non-official mega-stories and aligns model 
   const signalSrcs = Array.from({ length: 10 }, (_, i) => `test-reports-c-sig-${i}-${T}`);
 
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, owner_entity_id, config, next_fetch_at)
-            VALUES (${officialSrc}, '公众号：千问APP（阿里）', 'mp_account', 'T1_5', 'editorial', 'qwen', ${sql.json({ publisherRole: "organization" })}, '2100-01-01'),
+            VALUES (${officialSrc}, '公众号：千问APP（阿里）', 'mp_account', 'T1_5', 'editorial', 'alibaba', ${sql.json({ publisherRole: "organization" })}, '2100-01-01'),
                    (${mediaSrc}, 'Industry Media', 'rss', 'T2', 'editorial', null, '{}'::jsonb, '2100-01-01'),
                    (${mediaSrc2}, 'Industry Media 2', 'rss', 'T2', 'editorial', null, '{}'::jsonb, '2100-01-01')`;
   for (const sid of signalSrcs) {
@@ -271,7 +271,7 @@ test("a daily carries high-consensus non-official mega-stories and aligns model 
   // 2. Non-official commentary (opinion) at 10 participants and high score: must NOT be rescued.
   const opinionStory = await createStory("mega-opinion");
   const opinionFact = await createFact(opinionStory, "Commentator");
-  const opinionItem = await addEditorial(mediaSrc, opinionStory, opinionFact, { score: 72, category: "opinion", tags: ["大佬观点"] });
+  const opinionItem = await addEditorial(mediaSrc, opinionStory, opinionFact, { score: 72, category: "opinion", tags: ["观点/解读"] });
   await addHotSignals(opinionStory, 9);
 
   // 3. Non-official low-score (< 65) at 10 participants: must NOT be rescued.
@@ -283,47 +283,47 @@ test("a daily carries high-consensus non-official mega-stories and aligns model 
   // 3b. 10-participant story WITH an official missed fact AND a multi-source non-official fact:
   // the official fact leads and the non-official consensus path must not hijack it.
   const mixedStory = await createStory("mega-with-official");
-  const mixedOffFact = await createFact(mixedStory, "千问创作");
+  const mixedOffFact = await createFact(mixedStory, "千问");
   const mixedOffItem = await addEditorial(officialSrc, mixedStory, mixedOffFact, { score: 60, category: "industry" });
   const mixedMediaFact = await createFact(mixedStory, "Media Angle");
   const mixedMediaItem = await addEditorial(mediaSrc, mixedStory, mixedMediaFact, { score: 74, category: "industry" });
   await addEditorial(mediaSrc2, mixedStory, mixedMediaFact, { score: 72, category: "industry" });
   await addHotSignals(mixedStory, 8);
 
-  // 4. Model-release event led by an official ai-products post whose same fact has a media ai-models+模型发布 sibling:
-  // aligned into ai-models section and counted in modelsReleased.
+  // 4. Model-release event led by an official applications post whose same fact has a media models+模型发布 sibling:
+  // aligned into models section and counted in modelsReleased.
   const modelStory = await createStory("model-launch-via-product-post");
-  const modelFact = await createFact(modelStory, "千问创作");
+  const modelFact = await createFact(modelStory, "千问");
   const modelOfficialItem = await addEditorial(officialSrc, modelStory, modelFact, {
-    score: 80, selected: true, category: "ai-products", tags: ["产品更新"],
+    score: 80, selected: true, category: "applications", tags: ["产品/平台"],
   });
   await addEditorial(mediaSrc, modelStory, modelFact, {
-    score: 70, selected: false, category: "ai-models", tags: ["模型发布"],
+    score: 70, selected: false, category: "models", tags: ["大模型发布"],
   });
 
-  // 4b. Media-led ai-products fact (2 sources) paired with an official sibling ai-models+模型发布 fact (1 source):
-  // aligned into ai-models section and counted in modelsReleased as an official launch.
+  // 4b. Media-led applications fact (2 sources) paired with an official sibling models+模型发布 fact (1 source):
+  // aligned into models section and counted in modelsReleased as an official launch.
   const siblingStory = await createStory("model-launch-media-lead-official-sibling");
   const siblingMediaFact = await createFact(siblingStory, "Product Launch");
   const siblingMediaItem = await addEditorial(mediaSrc, siblingStory, siblingMediaFact, {
-    score: 80, selected: true, category: "ai-products", tags: ["产品更新"],
+    score: 80, selected: true, category: "applications", tags: ["产品/平台"],
   });
   await addEditorial(mediaSrc2, siblingStory, siblingMediaFact, {
-    score: 78, selected: true, category: "ai-products", tags: ["产品更新"],
+    score: 78, selected: true, category: "applications", tags: ["产品/平台"],
   });
-  const siblingOffFact = await createFact(siblingStory, "千问创作");
+  const siblingOffFact = await createFact(siblingStory, "千问");
   await addEditorial(officialSrc, siblingStory, siblingOffFact, {
-    score: 79, selected: true, category: "ai-models", tags: ["模型发布"],
+    score: 79, selected: true, category: "models", tags: ["大模型发布"],
   });
 
-  // 5. Paper event whose same fact has an ai-models+模型发布 sibling: paper must NOT be coerced into ai-models.
+  // 5. Paper event whose same fact has an models+模型发布 sibling: paper must NOT be coerced into models.
   const paperStory = await createStory("paper-stays-paper");
-  const paperFact = await createFact(paperStory, "千问创作");
+  const paperFact = await createFact(paperStory, "千问");
   const paperItem = await addEditorial(officialSrc, paperStory, paperFact, {
-    score: 80, selected: true, category: "paper", tags: ["论文/研究"],
+    score: 80, selected: true, category: "research", tags: ["研究/论文"],
   });
   await addEditorial(mediaSrc, paperStory, paperFact, {
-    score: 70, selected: false, category: "ai-models", tags: ["模型发布"],
+    score: 70, selected: false, category: "models", tags: ["大模型发布"],
   });
 
   const edition = await dailyEdition(day, start, end);
@@ -334,11 +334,11 @@ test("a daily carries high-consensus non-official mega-stories and aligns model 
   assert.equal(byId.has(noisyItem), false, "non-official stories below score 65 stay out");
   assert.equal(byId.get(mixedOffItem)?.entry.fillIn, true, "official missed fact leads when story has an official post");
   assert.equal(allIds.has(mixedMediaItem), false, "non-official consensus fact does not hijack or attach as related when story has an official missed fact");
-  assert.equal(byId.get(modelOfficialItem)?.category, "ai-models", "model launch led by product post aligns to ai-models");
-  assert.ok(byId.get(modelOfficialItem)?.tags.includes("模型发布"));
-  assert.equal(byId.get(siblingMediaItem)?.category, "ai-models", "media-led product fact with official model-release sibling aligns to ai-models");
+  assert.equal(byId.get(modelOfficialItem)?.category, "models", "model launch led by product post aligns to models");
+  assert.ok(byId.get(modelOfficialItem)?.tags.includes("大模型发布"));
+  assert.equal(byId.get(siblingMediaItem)?.category, "models", "media-led product fact with official model-release sibling aligns to models");
   assert.ok((byId.get(siblingMediaItem)?.authority ?? 3) < 3, "official sibling release grants official release authority");
-  assert.equal(byId.get(paperItem)?.category, "paper", "paper stays paper even with a model-release sibling");
+  assert.equal(byId.get(paperItem)?.category, "research", "paper stays paper even with a model-release sibling");
 
   await composeDaily(day, "test-compose");
   const loaded = await loadReport("daily", day);

@@ -161,7 +161,7 @@ export function SearchOverlay() {
             type="search"
             onInput={(e) => setHasText(!!e.currentTarget.value)}
             tabIndex={shown ? 0 : -1}
-            placeholder="搜索标题和摘要，结果页可切全文"
+            placeholder={t("搜索标题和摘要，可在结果页搜全文", "Search titles and summaries, then expand to full text")}
             maxLength={200}
             autoComplete="off"
             enterKeyHint="search"

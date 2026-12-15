@@ -1,3 +1,4 @@
+import { ACCESS } from "../../lib/access";
 // Site navigation in one place: the desktop sidebar's sections and the phone tab bar's tabs, the engine's
 // and the site's modules'. An English page leads only to pages that have an English edition.
 import type { ReactNode } from "react";
@@ -28,7 +29,7 @@ interface Section { key: string; title?: Text; items: NavItem[] }
 const SECTIONS: Section[] = [
   {
     key: "content",
-    title: L("内容", "News"),
+    title: L("资讯", "News"),
     items: [
       { to: "/", label: L("精选", "Top Picks"), icon: IconBolt, end: true },
       { to: "/all", label: L(subjectAfter("全部", "动态"), `All ${SITE.subject} News`), icon: IconList },
@@ -50,7 +51,8 @@ const SECTIONS: Section[] = [
 ];
 
 /** Whether an engine page is a way in from the navigation (site.ts NAV.hidden); a hidden page still opens. */
-const inNav = (to: string) => !(NAV.hidden as readonly string[]).includes(to);
+const inNav = (to: string) => !(ACCESS && (to === "/starred" || to === "/agent")) && !(NAV.hidden as readonly string[]).includes(to);
+export const agentInNav = inNav("/agent");
 export const topicsInNav = inNav("/topics");
 export const hotInNav = inNav("/hot");
 
@@ -79,20 +81,22 @@ export function navUp(entry: keyof typeof UP): { to: string; name: Phrase; back:
  * The sidebar: the engine's sections with the modules' between 内容 and the last one; a module naming a section
  * that is already there adds to it. A section takes its title from the first module with an entry in it here.
  */
-export function sidebar(locale: Locale): Section[] {
-  const shown = (items: readonly NavItem[]) => items.filter((i) => inNav(i.to) && inLanguage(i.to, locale));
+export function sidebar(locale: Locale, hidden: readonly string[] = []): Section[] {
+  const shown = (items: readonly NavItem[]) => items.filter((i) => inNav(i.to) && !hidden.includes(i.to) && inLanguage(i.to, locale));
   const [content, ...rest] = SECTIONS;
   const more = rest.pop()!;
   const sections = [content!, ...rest].map((s) => ({ ...s, items: shown(s.items) }));
   for (const m of webModules()) {
     if (!m.sidebar) continue;
-    const items = shown(m.sidebar.items);
-    if (!items.length) continue;
-    const title = chinese(m.sidebar.section);
-    const sectionKey = m.sidebar.sectionKey ?? title;
-    const section = sections.find((s) => s.key === sectionKey || (s.title && chinese(s.title) === title));
-    if (section) section.items.push(...items);
-    else sections.push({ key: sectionKey, title: m.sidebar.section, items });
+    for (const entry of Array.isArray(m.sidebar) ? m.sidebar : [m.sidebar]) {
+      const items = shown(entry.items);
+      if (!items.length) continue;
+      const title = chinese(entry.section);
+      const sectionKey = entry.sectionKey ?? title;
+      const section = sections.find((s) => s.key === sectionKey || (s.title && chinese(s.title) === title));
+      if (section) section.items.push(...items);
+      else sections.push({ key: sectionKey, title: entry.section, items });
+    }
   }
   return [...sections, { ...more, items: shown(more.items) }];
 }
@@ -146,8 +150,8 @@ const ENGINE_TABS: Tab[] = [
 ];
 
 /** The tab bar: the engine's, the modules' before 我的. */
-export function tabs(locale: Locale): Tab[] {
-  const modules = webModules().flatMap((m) => m.tabs ?? []).filter((t) => inLanguage(t.to, locale));
+export function tabs(locale: Locale, hidden: readonly string[] = []): Tab[] {
+  const modules = webModules().flatMap((m) => m.tabs ?? []).filter((t) => !hidden.includes(t.to) && inLanguage(t.to, locale));
   return [...ENGINE_TABS.slice(0, -1).filter((t) => inNav(t.to)), ...modules, ENGINE_TABS.at(-1)!];
 }
 
@@ -155,8 +159,8 @@ export function tabs(locale: Locale): Tab[] {
  * The rail that stands in for the sidebar on narrow desktops (unfolded foldables, tablets upright): the
  * tabs, with 全部 after 精选 since desktop pages have no 精选 | 全部 switch.
  */
-export function rail(locale: Locale): Tab[] {
-  const all = tabs(locale);
+export function rail(locale: Locale, hidden: readonly string[] = []): Tab[] {
+  const all = tabs(locale, hidden);
   if (!inNav("/all")) return all;
   const at = all.findIndex((t) => t.key === "featured") + 1;
   return [...all.slice(0, at), { key: "all", to: "/all", label: L("全部", "All"), icon: IconList }, ...all.slice(at)];

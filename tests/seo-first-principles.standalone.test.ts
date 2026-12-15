@@ -1,3 +1,5 @@
+import { describe } from "node:test";
+import { ACCESS } from "../apps/web/app/lib/access.ts";
 // Mechanical SEO & rendering gates (engine-pure standalone checks, shared with the open-source edition):
 // - Gate 1: SSR hreflang bidirectional reciprocity & atomic EN indexability;
 // - Gate 4: JSON-LD, H1 hygiene & non-duplicate metadata across sibling routes;
@@ -265,6 +267,8 @@ const api = fakeApi((url, res) => {
   return undefined;
 });
 
+// Anonymous page fixtures run with the public build in apps/web/tests/check-isolated.ts.
+describe("public pages", { skip: ACCESS ? "runs in the public fixture" : false }, () => {
 before(async () => { web = await startWebServer(api); });
 after(async () => { await web?.stop(); });
 
@@ -594,4 +598,6 @@ test("Gate 6d: revocation cache rejects stale pre-withdrawal snapshots when inva
   } finally {
     setCacheNotifyConnectedForTest(null);
   }
+});
+
 });

@@ -84,7 +84,7 @@ const PLACE = new RegExp(`^(${[
 /** 从宜搭“资质/荣誉台账”同步来的一条。有效期是 YYYY-MM-DD，没写的为空串。 */
 export interface CompanyQualification { id: string; company: string; kind: string; name: string; validFrom: string; validTo: string }
 /** 最近一次宜搭同步：成功时 count 是条数，失败时 error 是原因。 */
-export interface QualificationSync { at: string; count: number | null; error: string; warnings: string[] }
+export interface QualificationSync { at: string; lastSuccess?: string; count: number | null; error: string; warnings: string[] }
 
 /**
  * 后台手填的我司条件（资质从宜搭同步，不在这里）：每行“公司：内容”，公司写简称或全称，
@@ -152,6 +152,7 @@ export interface OpportunityItem extends OpportunityCard {
 }
 
 export interface OpportunityListResponse {
+  archived: number;
   items: OpportunityCard[];
   total: number;
   page: number;

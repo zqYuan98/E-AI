@@ -67,8 +67,12 @@ export interface TenderListResponse {
   q: string | null;
   /** 可投标、申报通知里是否也列出已截止的。 */
   past: boolean;
+  page: number;
+  pages: number;
+  /** 本页第一条历史公告的位置。本页只有当前公告时为 null。 */
+  historyStart: number | null;
   /** 每个视图在当前地区和关键词下的条数（可投标、申报通知只数没截止的）。 */
-  views: Array<{ key: TenderView; count: number }>;
+  views: Array<{ key: TenderView; count: number; archived?: number }>;
   /** 当前视图里出现过的地区和条数，重点省份在前。 */
   regions: Array<{ region: string; count: number }>;
   rows: TenderRow[];

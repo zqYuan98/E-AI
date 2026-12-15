@@ -2,7 +2,7 @@
 import { redirect } from "react-router";
 
 export function loader({ request }: { request: Request }) {
-  const q = new URL(request.url).searchParams.get("q")?.trim().slice(0, 200);
+  const q = new URL(request.url).searchParams.get("q")?.trim().slice(0, 40);
   throw redirect(q ? `/opportunities?${new URLSearchParams({ q })}` : "/opportunities", 308);
 }
 

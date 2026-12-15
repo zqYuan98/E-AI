@@ -12,7 +12,7 @@ import { beijingDate, beijingWeekday } from "@aihot/contracts/time";
 import { config } from "../config.ts";
 import { sql } from "../db.ts";
 import { backupDirs, remoteBackupDenied } from "../modules.ts";
-import { screenshotsForwarded } from "./feedback.ts";
+import { FEEDBACK_SCREENSHOTS_DIR, screenshotsForwarded } from "./feedback.ts";
 
 const run = promisify(execFile);
 const KEEP_LOCAL = 3;
@@ -513,10 +513,16 @@ export async function upload(
   s: Store, key: string, file: string, sha: string, size: number,
   limits: { partSize?: number; threshold?: number } = {},
 ): Promise<void> {
+  // A module can veto remote copies while a dump or multipart transfer is in flight.
+  const send = (url: URL, init: RequestInit & { duplex?: "half" }) => {
+    if (remoteBackupDenied()) throw new Error("remote backup denied");
+    return fetch(url, init);
+  };
+  if (remoteBackupDenied()) throw new Error("remote backup denied");
   const url = new URL(`${s.endpoint}/${key}`);
   if (size < (limits.threshold ?? MULTIPART_FROM)) {
     const headers = signV4({ method: "PUT", url, region: s.region, accessKey: s.secretId, secretKey: s.secretKey, payloadHash: sha, headers: { "content-length": String(size), "content-type": "application/octet-stream" } });
-    const res = await fetch(url, { method: "PUT", headers, body: createReadStream(file) as never, duplex: "half", signal: AbortSignal.timeout(60 * 60_000) } as RequestInit);
+    const res = await send(url, { method: "PUT", headers, body: createReadStream(file) as never, duplex: "half", signal: AbortSignal.timeout(60 * 60_000) } as RequestInit);
     if (!res.ok) throw new Error(`backup upload ${key}: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
     return;
   }
@@ -528,7 +534,7 @@ export async function upload(
   // 1. Where the parts go.
   const create = new URL(url);
   create.searchParams.set("uploads", "");
-  const created = await fetch(create, {
+  const created = await send(create, {
     method: "POST", headers: sign("POST", create, EMPTY_SHA, { "content-type": "application/octet-stream" }),
     signal: AbortSignal.timeout(60_000),
   });
@@ -547,7 +553,7 @@ export async function upload(
       target.searchParams.set("partNumber", String(number));
       target.searchParams.set("uploadId", uploadId);
       const partSha = hex(body);
-      const res = await putPart(() => fetch(target, {
+      const res = await putPart(() => send(target, {
         method: "PUT", headers: sign("PUT", target, partSha, { "content-length": String(body.length), "content-type": "application/octet-stream" }),
         body: body as never, signal: AbortSignal.timeout(10 * 60_000),
       }));
@@ -559,7 +565,7 @@ export async function upload(
     const xml = `<CompleteMultipartUpload>${parts.map((p) => `<Part><PartNumber>${p.number}</PartNumber><ETag>${p.etag}</ETag></Part>`).join("")}</CompleteMultipartUpload>`;
     const headers = sign("POST", uploadUrl, hex(xml), { "content-length": String(Buffer.byteLength(xml)), "content-type": "application/xml" });
     // COS can send HTTP 200 and keep the response open for minutes while it joins the parts.
-    const res = await fetch(uploadUrl, { method: "POST", headers, body: xml, signal: AbortSignal.timeout(10 * 60_000) });
+    const res = await send(uploadUrl, { method: "POST", headers, body: xml, signal: AbortSignal.timeout(10 * 60_000) });
     const answer = (await res.text()).trim().replace(/^<\?xml[^>]*\?>\s*/, "");
     if (!res.ok || !/^<CompleteMultipartUploadResult(?:\s[^>]*)?>[\s\S]*<\/CompleteMultipartUploadResult>$/.test(answer)) {
       const code = /<Code>([A-Za-z0-9]+)<\/Code>/.exec(answer)?.[1];
@@ -582,7 +588,7 @@ export async function upload(
 export async function runBackup(now = new Date()) {
   const denied = remoteBackupDenied();
   const s = denied ? null : store(); // In deny mode even configured credentials are irrelevant.
-  const dirs = [...(screenshotsForwarded() ? ["uploads"] : ["uploads", "feedback-screenshots"]), ...backupDirs()];
+  const dirs = [...(screenshotsForwarded() ? ["uploads"] : ["uploads", FEEDBACK_SCREENSHOTS_DIR]), ...backupDirs()];
   await directory(config.dataDir);
   const base = await realpath(config.dataDir);
   const dir = path.join(base, "backups");
@@ -682,4 +688,9 @@ export async function runBackup(now = new Date()) {
     // .pending prefix and are not counted as backups. Old flat-file backups are not touched.
     if (!published && !(failure instanceof BackupIdentityError)) await cleanupOwned(parents, [workspaceOwner], failure);
   }
+}
+
+export async function lastBackup() {
+  const [b] = await sql<{ value: { at: string; uploaded: boolean; local?: boolean; filesError?: string; retentionError?: string } }[]>`SELECT value FROM settings WHERE key = 'backup.last'`;
+  return b;
 }

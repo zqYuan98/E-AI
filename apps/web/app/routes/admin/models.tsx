@@ -77,7 +77,7 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
         right={<Button size="sm" tone="primary" onClick={() => { setFormError(null); setForm({ isNew: true, values: BLANK }); }}>添加服务商</Button>}
         pad={false}
       >
-        <p className="px-4 pt-3 text-[13px] leading-6 text-ink-3">
+        <p className="px-4 pt-3 text-ui-label leading-6 text-ink-3">
           任何 OpenAI 兼容的接口都可以加。密钥加密保存在服务器上，保存后页面看不到、只能重新填写；每次改动都写入审计记录。
         </p>
         {m.providers.length ? (
@@ -86,12 +86,12 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
             rows={m.providers}
             rowKey={(p) => p.key}
             columns={[
-              { key: "n", label: "名称", render: (p) => <span className="whitespace-nowrap">{p.label}<span className="ml-1.5 font-mono text-[11.5px] text-ink-4">{p.key}</span></span> },
-              { key: "m", label: "模型", render: (p) => <span className="font-mono text-[12px]">{p.model}{p.maxConcurrency ? <span className="ml-1.5 text-ink-4">并发 ≤{p.maxConcurrency}</span> : null}</span> },
-              { key: "u", label: "地址", render: (p) => <span className="font-mono text-[11.5px] text-ink-3">{p.baseUrl || "—"}</span> },
-              { key: "k", label: "密钥", render: (p) => (p.keyReadable ? <span className="font-mono text-[11.5px] text-ink-3">{p.keyHint}</span> : <Badge tone="bad" title="服务器的 SESSION_SECRET 变过，原来保存的密钥打不开，请重新填写">需重新填密钥</Badge>) },
+              { key: "n", label: "名称", render: (p) => <span className="whitespace-nowrap">{p.label}<span className="ml-1.5 font-mono text-ui-caption-md text-ink-4">{p.key}</span></span> },
+              { key: "m", label: "模型", render: (p) => <span className="font-mono text-ui-caption">{p.model}{p.maxConcurrency ? <span className="ml-1.5 text-ink-4">并发 ≤{p.maxConcurrency}</span> : null}</span> },
+              { key: "u", label: "地址", render: (p) => <span className="font-mono text-ui-caption-md text-ink-3">{p.baseUrl || "—"}</span> },
+              { key: "k", label: "密钥", render: (p) => (p.keyReadable ? <span className="font-mono text-ui-caption-md text-ink-3">{p.keyHint}</span> : <Badge tone="bad" title="服务器的 SESSION_SECRET 变过，原来保存的密钥打不开，请重新填写">需重新填密钥</Badge>) },
               { key: "s", label: "状态", render: (p) => (p.source === "env" ? <Badge tone="info" title="在服务器的 MODEL_PROVIDERS 里配置，页面只能看和测试">环境变量</Badge> : p.enabled ? <Badge tone="ok">启用</Badge> : <Badge tone="muted">已停用</Badge>) },
-              { key: "y", label: "在用的步骤", render: (p) => (p.usedBy.length ? <span className="text-[12px] text-ink-2">{p.usedBy.join("、")}</span> : <span className="text-ink-4">—</span>) },
+              { key: "y", label: "在用的步骤", render: (p) => (p.usedBy.length ? <span className="text-ui-caption text-ink-2">{p.usedBy.join("、")}</span> : <span className="text-ink-4">—</span>) },
               {
                 key: "a",
                 label: "",
@@ -107,7 +107,7 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
                         {p.source === "admin" && <Button size="sm" tone="danger" onClick={() => setRemoving(p)}>删除</Button>}
                       </span>
                       {c && (
-                        <span className={`line-clamp-2 max-w-[320px] text-[12px] ${c.ok ? "text-ok" : "text-hot"}`} title={c.error ?? undefined}>
+                        <span className={`line-clamp-2 max-w-[320px] text-ui-caption ${c.ok ? "text-ok" : "text-hot"}`} title={c.error ?? undefined}>
                           {c.ok ? `可用，耗时 ${secs(c.ms)}` : `调用失败：${c.error}`}
                         </span>
                       )}
@@ -123,11 +123,11 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
       </Card>
 
       <Card title="更换模型服务商（整体切换）" className="mb-5">
-        <p className="mb-3 text-[13px] leading-6 text-ink-3">
+        <p className="mb-3 text-ui-label leading-6 text-ink-3">
           当前服务商额度用完或要换一家时：先“测试连通”确认地址、密钥和余额可用，再“全部步骤切换”。
         </p>
         {m.providersError && (
-          <p className="mb-3 text-[13px] leading-6 text-hot">
+          <p className="mb-3 text-ui-label leading-6 text-hot">
             <span className="font-mono">MODEL_PROVIDERS</span> 配置有误，其中的模型没有加载：{m.providersError}
           </p>
         )}
@@ -142,7 +142,7 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
           <Button busy={pending === `check-${all}`} onClick={() => testModel(all)}>测试连通</Button>
           <Button tone="primary" disabled={!checked?.ok} onClick={() => setAllOpen(true)}>全部步骤切换到它</Button>
         </div>
-        <p className={`mt-3 text-[13px] ${!checked ? "text-ink-4" : checked.ok ? "text-ink-2" : "text-hot"}`}>
+        <p className={`mt-3 text-ui-label ${!checked ? "text-ink-4" : checked.ok ? "text-ink-2" : "text-hot"}`}>
           {!checked ? "先“测试连通”，通过后才能全部步骤切换。" : checked.ok ? `${checked.model} 可用，耗时 ${secs(checked.ms)}。` : `${checked.model} 调用失败：${checked.error}`}
         </p>
       </Card>
@@ -234,7 +234,7 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
               columns={[
                 { key: "at", label: "时间", render: (h) => <span className="num whitespace-nowrap">{bj(h.at)}</span> },
                 { key: "c", label: "能力", render: (h) => labelOf(h.subject) },
-                { key: "m", label: "变化", render: (h) => <span className="font-mono text-[12px]">{h.before?.model ?? "—"} → {h.after?.model ?? "—"}</span> },
+                { key: "m", label: "变化", render: (h) => <span className="font-mono text-ui-caption">{h.before?.model ?? "—"} → {h.after?.model ?? "—"}</span> },
                 { key: "r", label: "原因", render: (h) => (h.reason ? <span className="text-ink-3">{h.reason}</span> : <span className="text-ink-4">—</span>) },
                 { key: "a", label: "操作人", render: (h) => h.actor },
               ]}
@@ -316,7 +316,7 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
             <Field label="API 密钥" hint={form.isNew ? "只保存加密后的内容，保存后不能再查看" : "不填就保留原来的密钥；填了会替换"}>
               <Input type="password" autoComplete="off" value={form.values.apiKey} onChange={(e) => setField("apiKey", e.target.value.trim())} placeholder={form.isNew ? "sk-…" : "不修改请留空"} />
             </Field>
-            <div className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-ink-2">
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-ui-label text-ink-2">
               <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.values.jsonMode} onChange={(e) => setField("jsonMode", e.target.checked)} />支持 JSON 模式</label>
               <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.values.vision} onChange={(e) => setField("vision", e.target.checked)} />能看图</label>
               <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.values.enabled} onChange={(e) => setField("enabled", e.target.checked)} />启用</label>
@@ -330,7 +330,7 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
             <Field label="推理额度（可选）" hint="推理模型先想再答，额外给推理留的输出 token；调用报 finish_reason=length 时填，例如 4000">
               <Input inputMode="numeric" value={form.values.reasoningTokens} onChange={(e) => setField("reasoningTokens", e.target.value)} />
             </Field>
-            {formError && <p role="alert" className="text-[13px] text-hot">{formError}</p>}
+            {formError && <p role="alert" className="text-ui-label text-hot">{formError}</p>}
           </>
         )}
       </ReasonDialog>

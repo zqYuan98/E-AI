@@ -178,7 +178,13 @@ async function runChecks(options: SmokeOptions, mcpOnly: boolean): Promise<Smoke
       else {
         const before = result.failed;
         if (!mcpOnly) {
-          for (const path of pages.filter((p) => pageGuard(access, p) === "session")) await check(`认证页面 ${path}`, path, okPage, { authenticated: true, text: true });
+          const moved = new Map<string, [number, string]>([["/starred", [302, "/more"]], ["/agent", [302, "/more"]], ["/tenders", [308, "/opportunities"]]]);
+          for (const path of pages.filter((p) => pageGuard(access, p) === "session")) {
+            const target = moved.get(path);
+            const expect: Expect = target ? (res) => statusProblem(res, target[0], true)
+              ?? (res.headers.get("location") === target[1] ? null : "跳转目标不符") : okPage;
+            await check(`认证页面 ${path}`, path, expect, { authenticated: true, text: true });
+          }
           for (const [path, type] of MACHINE) await check(`认证 ${path}`, path, okType(type), { authenticated: true });
         }
         await mcp(true);

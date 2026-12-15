@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { MEMBER_COOKIE, safeReturnPath } from "@aihot/contracts/access";
 import { cookie } from "@aihot/backend/admin/auth";
+import { cached } from "@aihot/backend/lib/cache";
+import { emptyReaderPaths } from "@aihot/backend/publication/scope";
 import { config } from "@aihot/backend/config";
 import { adminHandler } from "../../../apps/api/src/routes/admin-auth.ts";
 import { sendProblem } from "../../../apps/api/src/http/respond.ts";
@@ -27,6 +29,9 @@ async function respond(req: FastifyRequest, reply: FastifyReply, action: () => P
 }
 
 export function registerAccess(app: FastifyInstance): void {
+  // Only list availability is shared. A slow publication query must never block sign-in or the admin area.
+  const navigation = cached(() => emptyReaderPaths(), { freshMs: 30_000, maxStaleMs: 60_000 });
+  app.get("/api/access/navigation", () => navigation.get());
   app.get("/api/access/session", (req, reply) => respond(req, reply, async () => {
     const principal = await accessPrincipal(req.headers.cookie);
     if (!principal) throw new AccessError(401, "unauthorized", "Sign in first.");

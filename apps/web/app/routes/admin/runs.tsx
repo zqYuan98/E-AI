@@ -48,7 +48,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat
           label="worker"
-          value={<span className="inline-flex items-center gap-2 text-[18px]"><Dot tone={worker?.alive ? "ok" : "bad"} />{worker ? (worker.alive ? "运行中" : "心跳中断") : "无心跳"}</span>}
+          value={<span className="inline-flex items-center gap-2 text-ui-heading-sm"><Dot tone={worker?.alive ? "ok" : "bad"} />{worker ? (worker.alive ? "运行中" : "心跳中断") : "无心跳"}</span>}
           hint={worker ? <>{worker.host} · 心跳 <Time at={worker.at} /></> : "worker 未上报心跳"}
         />
         <Stat label="队列积压" value={num(queued)} tone={queued > 500 ? "warn" : undefined} hint="排队与等待重试" />
@@ -94,7 +94,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
             rows={r.jobs}
             rowKey={(j) => j.job}
             columns={[
-              { key: "j", label: "任务", render: (j) => <span className="font-mono text-[12.5px]">{j.job}</span> },
+              { key: "j", label: "任务", render: (j) => <span className="font-mono text-ui-caption-lg">{j.job}</span> },
               { key: "s", label: "上次", render: (j) => <Badge tone={j.status === "ok" ? "ok" : j.status === "failed" ? "bad" : "muted"} title={j.error ?? j.status}>{RUN_STATUS_LABEL[j.status] ?? j.status}</Badge> },
               { key: "at", label: "时间", render: (j) => <Time at={j.started_at} /> },
               { key: "d", label: "耗时", align: "right", render: (j) => duration(j.started_at, j.finished_at) },
@@ -204,7 +204,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
             rowKey={(t) => t.id}
             columns={[
               { key: "at", label: "开始", render: (t) => <span className="num whitespace-nowrap">{bj(t.started_at)}</span> },
-              { key: "j", label: "任务", render: (t) => <span className="font-mono text-[12px]">{t.job}</span> },
+              { key: "j", label: "任务", render: (t) => <span className="font-mono text-ui-caption">{t.job}</span> },
               { key: "s", label: "结果", render: (t) => <Badge tone={t.status === "ok" ? "ok" : t.status === "failed" ? "bad" : "muted"} title={t.error ?? t.status ?? undefined}>{t.status ? RUN_STATUS_LABEL[t.status] ?? t.status : "运行中"}</Badge> },
               { key: "d", label: "耗时", align: "right", render: (t) => duration(t.started_at, t.finished_at) },
             ]}

@@ -1,4 +1,4 @@
-// 后台“政策规划库管理”：导入网址、看导入结果；文件的隐藏、删除和重新抽取。每次改动写审计记录。
+// 后台“政策文件库管理”：导入网址、看导入结果；文件的隐藏、删除和重新抽取。每次改动写审计记录。
 import { sql } from "@aihot/backend/db";
 import { audit } from "@aihot/backend/audit";
 import { allowedByEnvironment, modelCallsOn } from "@aihot/backend/operations/switches";

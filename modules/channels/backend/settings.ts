@@ -1,3 +1,4 @@
+import { browsedCondition } from "@aihot/backend/publication/scope";
 // 频道设置：后台改过的标题、介绍和筛选项存在 settings 的 channels.config 里（没改过的频道用 channels.ts 的默认值），
 // 和行业热点的自动话题（公开读取层按标签热度算，不调用模型）。
 import { sql } from "@aihot/backend/db";
@@ -89,4 +90,11 @@ export async function resetChannel(key: ChannelKey, reason: string, actor: strin
   await write(rest, actor);
   await audit(actor, "channels.reset", `channel:${key}`, reason, before, CHANNELS[key].defaults);
   return { key, current: CHANNELS[key].defaults };
+}
+
+export function readerLists(now: Date) {
+  return Object.fromEntries(CHANNEL_KEYS.map((key) => {
+    const { path, categories } = CHANNELS[key];
+    return [path, sql`SELECT 1 FROM publications p WHERE ${browsedCondition(now)} AND p.category = ANY(${[...categories]}::text[])`];
+  }));
 }

@@ -4,7 +4,6 @@ import http.client
 import json
 from pathlib import Path
 import threading
-import time
 
 import pytest
 
@@ -39,6 +38,7 @@ def project_row(name='视频监控运维'):
 class Fakes:
     def __init__(self):
         self.calls = []
+        self.downloading = threading.Event()
         self.directories = []
         self.error = None
         self.parse_error = None
@@ -54,6 +54,7 @@ class Fakes:
 
     async def download(self, url, directory):
         self.calls.append(('download', url))
+        self.downloading.set()
         self.directories.append(Path(directory))
         if self.hold:
             self.hold.wait(5)
@@ -271,8 +272,7 @@ def test_jobs_are_serialized_and_busy_after_lock_wait(base, fakes):
     fakes.hold = threading.Event()
     first = threading.Thread(target=call, args=(base, 'POST', '/fetch', {'url': ECP}))
     first.start()
-    while not fakes.calls:
-        time.sleep(0.01)
+    assert fakes.downloading.wait(timeout=5)
     status, payload = call(base, 'POST', '/discover', {'source': 'ecp', 'category': 'tender'})
     assert status == 503 and payload['error'] == {**payload['error'], 'code': 'busy', 'retryable': True}
     assert call(base, 'GET', '/health')[0] == 200  # health never waits for a job
@@ -285,7 +285,7 @@ def test_job_timeout_is_a_retryable_network_error(fakes):
     import asyncio
 
     async def slow(*args):
-        await asyncio.sleep(5)
+        await asyncio.Event().wait()
 
     service = server.Service(discover=slow, download=fakes.download, parse=fakes.parse,
                              timeouts={'discover': 0.05, 'fetch': 0.05})

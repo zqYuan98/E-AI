@@ -26,7 +26,7 @@ export const SERVICE_LABEL: Record<string, string> = {
 export const AUDIT_ACTION_GROUPS: Record<string, string> = {
   "content.": "内容", "story.": "事件", "source.": "信源", "models.": "模型", "selectbench.": "精选评测", "settings.": "设置", "ops.": "运行开关",
   "budget.": "付费请求上限", "receipt.": "付费回执", "notify.": "通知目的地", "delivery.": "推送投递", "processing.": "重新处理失败",
-  "feedback.": "反馈", "access.": "成员", "auth.": "管理员登录", "policy.": "政策规划库", "research.": "研报库", "article.": "原文归属",
+  "feedback.": "反馈", "access.": "成员", "auth.": "管理员登录", "policy.": "政策文件库", "research.": "研报库", "article.": "原文归属",
 };
 /** The industry pack's source classes, each with the threshold floor it sets. */
 export const SELECTION_CLASS_LABEL: Record<string, string> = Object.fromEntries(

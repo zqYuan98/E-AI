@@ -142,3 +142,10 @@ export async function modelRoute(capability: CapabilityKey | (string & {})): Pro
   const model = await modelFor(capability);
   return { model, fallbackModel: fallbackModelFor(capability, model) };
 }
+
+/** Steps whose model is switched (on the admin page) to this provider. */
+export async function stepsUsing(key: string): Promise<string[]> {
+  const rows = await sql<{ key: string }[]>`SELECT key FROM settings WHERE key LIKE 'models.%' AND value->>'model' = ${key}`;
+  const labels = capabilities();
+  return rows.map((r) => r.key.slice("models.".length)).map((k) => labels[k]?.label.split("（")[0] ?? k);
+}

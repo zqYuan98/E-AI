@@ -110,9 +110,11 @@ export interface ItemPagePart {
   Block: ComponentType<{ data: unknown; item: SiteItemDetail }>;
 }
 /** Where the reader's account shows: the 我的 page's first row, the first row of the desktop sidebar's 更多 menu, the 收藏 page's note, the 卡册. */
-export type AccountPlace = "me" | "menu" | "starred" | "album";
+export type AccountPlace = "sidebar" | "me" | "menu" | "starred" | "album";
 
 export interface AdminNavEntry { to: string; label: string; count?: keyof import("@aihot/contracts/admin").AdminNavCounts; tone?: "bad" | "accent" }
+
+export interface SidebarSection { sectionKey?: string; section: Text; items: NavItem[] }
 
 export interface WebModule {
   /** Its folder under modules/. */
@@ -126,7 +128,9 @@ export interface WebModule {
   /** The email of the reader signed in in this browser, or null (read after hydration). */
   signedInEmail?: () => string | null;
   /** Desktop sidebar: entries in a section between the engine's 内容 and its last one (关于, 更新日志…); modules sharing sectionKey (or section title) share it. */
-  sidebar?: { sectionKey?: string; section: Text; items: NavItem[] };
+  sidebar?: SidebarSection | SidebarSection[];
+  /** Where to repeat a keyword search in a specialist list. */
+  search?: { to: string; label: string };
   /** Phone tab bar: tabs before 我的. */
   tabs?: Tab[];
   /** The 我的 page: rows ahead of the engine's tools. */

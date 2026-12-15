@@ -1,4 +1,4 @@
-// 政策规划库管理：隐藏、删除、重新抽取和网址导入，页面上的模型调用状态；一篇资料换了文件时，旧文件没有资料就删掉，有的话换主资料。
+// 政策文件库管理：隐藏、删除、重新抽取和网址导入，页面上的模型调用状态；一篇资料换了文件时，旧文件没有资料就删掉，有的话换主资料。
 import { pointModels, stub, tag } from "../../../tests/setup.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
@@ -26,7 +26,7 @@ after(async () => { await stopBoss(); await closeDb(); installModules([]); });
 let n = 0;
 async function article(title: string, body = BODY): Promise<string> {
   n += 1;
-  return (await upsertMaterial({ sourceId: SOURCE, url: `https://example.com/policy-admin-${T}-${n}`, title, bodyText: body, bodyStatus: "ok", via: "fetch", publishedAt: new Date() })).articleId;
+  return (await upsertMaterial({ sourceId: SOURCE, url: `https://example.com/policy-admin-${T}-${n}`, title, bodyText: body, bodyStatus: "ok", via: "fetch", publishedAt: new Date(Date.now() - 60_000) })).articleId;
 }
 const doc = (name: string, over: Partial<Extracted> = {}): Extracted => ExtractSchema.parse({
   isDocument: true, role: "original", documentName: name, docType: "指导意见", level: "sgcc", issuers: [], docNo: null, issuedOn: null, summary: "摘要",

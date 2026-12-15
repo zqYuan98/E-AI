@@ -25,6 +25,14 @@ const indexUrl = new URL("../packages/backend/src/operations/indexnow.ts", impor
 const accessUrl = new URL("../modules/access/server.ts", import.meta.url).href;
 const scheduleUrl = new URL("../apps/worker/src/schedules.ts", import.meta.url).href;
 const stubs: Record<string, string> = {
+  "@aihot/backend/config": "export const collectionEnabled = () => false;",
+  "@aihot/backend/jobs/events": "export const publishDelayedUngrouped = async () => {};",
+  "@aihot/backend/editorial/english": "export const translateEnglish = async () => {};",
+  "@aihot/contracts/english": "export const ENGLISH = null;",
+  "@aihot/backend/notify/reports": "export const pushDueReports = async () => {}; export const reportPushConfigured = () => false;",
+  "@aihot/backend/notify/feishu": "export const feishuBusyUntil = () => false;",
+  "@aihot/backend/operations/baidu-push": "export const submitBaiduPush = async () => {};",
+  "@aihot/backend/jobs/scheduler": "export const startScheduler = async (_, jobs) => jobs.map(j => j.name);",
   "@aihot/backend/jobs/queue": `${shared} export const ensureQueue = async (name) => { s.queues.push(name); }; export const recordRun = async (_, run) => run();`,
   "@aihot/backend/jobs/content": "export const sweepUnprocessed = async () => {};",
   "@aihot/backend/editorial/translate": "export const translatePending = async () => {};",
@@ -34,7 +42,7 @@ const stubs: Record<string, string> = {
   "@aihot/backend/providers/dajiala": "export const dajialaConfigured = () => false;",
   "@aihot/backend/sources/icons": "export const refreshSourceIcons = async () => {};",
   "@aihot/backend/events/hot": "export const computeHotRanking = async () => {}; export const snapshotHeat = async () => {};",
-  "@aihot/backend/events/consolidate": "export const linkRelatedStories = async () => {};",
+  "@aihot/backend/events/related": "export const linkRelatedStories = async () => {};",
   "@aihot/backend/reports/compose": "export const composeDueReports = async () => {};",
   "@aihot/backend/operations/retention": "export const dailyRetention = async () => {};",
   "@aihot/backend/operations/alerts": "export const checkAlerts = async () => {}; export const sendDigest = async () => {};",
@@ -48,6 +56,7 @@ const hook = registerHooks({
   resolve(specifier, context, next) {
     let source: string | undefined;
     if (context.parentURL === indexUrl) {
+      if (specifier === "./discovery-push-state.ts") source = `${shared} export const readPushState = async () => { s.queries.push("read"); return null; }; export const savePushState = async () => { s.queries.push("write"); };`;
       if (specifier === "../config.ts") source = `${shared} export const config = s.config;`;
       if (specifier === "../db.ts") source = `${shared} export const sql = s.sql;`;
       if (specifier === "../publication/links.ts") source = `${shared} export const siteUrl = (path) => { s.links.push(path); return s.config.siteUrl + path; };`;
@@ -66,7 +75,7 @@ const hook = registerHooks({
       if (specifier === "@aihot/backend/modules") return { url: modulesUrl, shortCircuit: true };
       if (specifier === "@aihot/backend/operations/indexnow") return { url: indexUrl, shortCircuit: true };
       source = stubs[specifier];
-      if (!source) throw new Error("Unmocked scheduler dependency");
+      if (!source) throw new Error(`Unmocked scheduler dependency ${specifier}`);
     }
     return source ? { url: data(source), shortCircuit: true } : next(specifier, context);
   },
@@ -119,28 +128,20 @@ test("public submission still computes and submits eligible URLs using the same 
   const body = fetched[0].body as { key: string; urlList: string[] };
   assert.equal(body.key, state.config.indexNowKey);
   assert.equal(body.urlList.length, 3);
-  assert.equal(state.queries.filter((q) => q.includes("INSERT INTO settings")).length, 1);
+  assert.equal(state.queries.filter((q) => q === "write").length, 1);
 });
 
-test("installing access retires an old IndexNow cron execution queue through registerSchedules", async () => {
-  reset(); installModules([]);
-  const queues = new Set(["cron.seo.indexnow", "business.keep"]);
-  const scheduled: string[] = [], deleted: string[] = [];
-  const boss = {
-    schedule: async (name: string) => { queues.add(name); scheduled.push(name); },
-    work: async () => {},
-    getQueues: async () => [...queues].map((name) => ({ name })),
-    deleteQueue: async (name: string) => { deleted.push(name); queues.delete(name); },
-  } as unknown as PgBoss;
-  await registerSchedules(boss);
-  assert.ok(scheduled.includes("cron.seo.indexnow"));
-  scheduled.length = 0; state.queues.length = 0;
+test("installing access removes both search-engine submission jobs before scheduling", async () => {
+  reset();
+  const names = async () => await registerSchedules({} as PgBoss) as unknown as string[];
+  installModules([]);
+  const publicJobs = await names();
   installModules([access]);
-  await registerSchedules(boss);
-  assert.ok(!scheduled.includes("cron.seo.indexnow"));
-  assert.ok(!state.queues.includes("cron.seo.indexnow"));
-  assert.ok(deleted.includes("cron.seo.indexnow"));
-  assert.ok(!queues.has("cron.seo.indexnow"));
-  assert.ok(queues.has("business.keep"));
+  const privateJobs = await names();
+  for (const name of ["seo.indexnow", "seo.baidu-push"]) {
+    assert.ok(publicJobs.includes(name));
+    assert.ok(!privateJobs.includes(name));
+  }
+  assert.ok(privateJobs.includes("ops.backup"));
   assert.equal(fetched.length, 0);
 });

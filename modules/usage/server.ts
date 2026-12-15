@@ -23,6 +23,7 @@ async function memberOf(app: FastifyInstance, req: FastifyRequest): Promise<{ id
 
 export const usage: ServerModule = {
   name: "usage",
+  tables: { usage_visits: "bounded", usage_daily: "core" },
   http: (app) => {
     // 访问模块的守卫已经认过会话、来源和 CSRF 令牌，这里只管记。报到失败不影响读者看页面，所以不记的情况都回 204。
     app.post("/api/site/visit", { bodyLimit: 2 * 1024 }, async (req, reply) => {

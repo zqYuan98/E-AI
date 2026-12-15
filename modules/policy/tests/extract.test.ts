@@ -1,4 +1,4 @@
-// 政策规划库：模型给的原话、文号、日期、发文单位要能在原文里查到，查不到的丢掉；同一份文件先来报道、
+// 政策文件库：模型给的原话、文号、日期、发文单位要能在原文里查到，查不到的丢掉；同一份文件先来报道、
 // 后来原文时，要素换成原文的，文号日期只补不丢；不是政策规划文件的资料只记一笔，不进库；列表按层级和 AI 程度筛选。
 import { tag } from "../../../tests/setup.ts";
 import assert from "node:assert/strict";
@@ -24,7 +24,7 @@ after(async () => {
 let n = 0;
 async function article(title: string, body = BODY): Promise<string> {
   n += 1;
-  const { articleId } = await upsertMaterial({ sourceId: SOURCE, url: `https://example.com/policy-${T}-${n}`, title, bodyText: body, bodyStatus: "ok", via: "fetch", publishedAt: new Date() });
+  const { articleId } = await upsertMaterial({ sourceId: SOURCE, url: `https://example.com/policy-${T}-${n}`, title, bodyText: body, bodyStatus: "ok", via: "fetch", publishedAt: new Date(Date.now() - 60_000) });
   return articleId;
 }
 

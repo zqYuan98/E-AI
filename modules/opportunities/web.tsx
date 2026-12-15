@@ -4,7 +4,8 @@ import { IconChart } from "@aihot/web/components/icons";
 
 export const opportunitiesWeb = defineWebModule({
   name: "opportunities",
-  sidebar: { section: "频道", items: [{ to: "/opportunities", label: "投标商机", icon: IconChart }] },
+  search: { to: "/opportunities", label: "投标商机" },
+  sidebar: { section: "商机与招采", items: [{ to: "/opportunities", label: "投标商机", icon: IconChart }] },
   tabs: [{ key: "opportunities", to: "/opportunities", label: "商机", icon: IconChart }],
   admin: { groups: [{ group: "商机", items: [{ to: "/admin/opportunities", label: "投标商机" }] }] },
 });

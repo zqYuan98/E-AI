@@ -4,7 +4,7 @@ import { data, redirect, useLoaderData } from "react-router";
 import type { Route } from "./+types/admin-login";
 import { ADMIN, SITE } from "@aihot/site";
 import { safeReturn, SIGN_IN_HOME } from "@aihot/contracts/admin";
-import { apiGet } from "../lib/api.server";
+import { loadOr404 } from "../lib/api.server";
 import { adminSignedIn } from "../lib/admin.server";
 import { Wordmark } from "@aihot/site/brand/Logo.tsx";
 import { buttonClass } from "../components/ui/Controls";
@@ -21,7 +21,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const target = safeReturn(url.searchParams.get("return") ?? SIGN_IN_HOME);
   // Already signed in: the sign-in page has nothing to offer; go where the visitor was headed.
   if (await adminSignedIn(request).catch(() => false)) throw redirect(target);
-  const options = await apiGet<{ password: boolean }>("/api/auth/options", { request, signal: request.signal }).catch(() => ({ password: true }));
+  const options = await loadOr404<{ password: boolean }>("/api/auth/options", { request, signal: request.signal }).catch(() => ({ password: true }));
   return { returnTo: target, error: url.searchParams.get("error"), ...options };
 }
 

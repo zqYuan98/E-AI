@@ -2,7 +2,8 @@
 // 我司资质（资质从宜搭同步，人员证书、业绩和其他手填，见 company.tsx），最近抓到的公告。
 // 业务口径决定哪些项目算相关或待确认，保存后从下一轮筛选起生效；我司资质决定匹配度和建议投标主体。
 import { useState } from "react";
-import { Link, useLoaderData, type LoaderFunctionArgs } from "react-router";
+import { useLoaderData, type LoaderFunctionArgs } from "react-router";
+import { Link } from "@aihot/web/lib/link";
 import { adminGet } from "@aihot/web/lib/admin.server";
 import { useAdminAction } from "@aihot/web/features/admin/action";
 import { AdminPage, Badge, Button, Card, DataTable, Empty, Field, ReasonDialog, Stat, Textarea, Time } from "@aihot/web/features/admin/ui";
@@ -53,18 +54,18 @@ function parseLines(text: string): { lines: BusinessProfile["lines"]; error: str
 function StatusRow({ ok, label, on, off, hint }: { ok: boolean; label: string; on: string; off: string; hint: string }) {
   return (
     <li className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-start sm:gap-3">
-      <span className="w-24 shrink-0 text-[13px] text-ink-2">{label}</span>
+      <span className="w-24 shrink-0 text-ui-label text-ink-2">{label}</span>
       <span className="shrink-0"><Badge tone={ok ? "ok" : "warn"}>{ok ? on : off}</Badge></span>
-      {!ok && <span className="min-w-0 break-words text-[12.5px] leading-relaxed text-ink-3">{hint}</span>}
+      {!ok && <span className="min-w-0 break-words text-ui-caption-lg leading-relaxed text-ink-3">{hint}</span>}
     </li>
   );
 }
 
 function pushState(n: Notice) {
-  if (n.pushedGroups.length) return <span className="text-[12px] text-ink-3">已推送到 {n.pushedGroups.join("、")}</span>;
+  if (n.pushedGroups.length) return <span className="text-ui-caption text-ink-3">已推送到 {n.pushedGroups.join("、")}</span>;
   if (n.backfill) return <Badge tone="muted" title="开始使用前已有的公告，只补进列表，不推送">补录不推送</Badge>;
-  if (n.relevant + n.maybe === 0) return <span className="text-[12px] text-ink-4">无需推送</span>;
-  return <span className="text-[12px] text-ink-4" title="每天 08:30、17:30 推信息表；推送群选的方向和平台里没有这份公告的项目时不推">等信息表</span>;
+  if (n.relevant + n.maybe === 0) return <span className="text-ui-caption text-ink-4">无需推送</span>;
+  return <span className="text-ui-caption text-ink-4" title="每天 08:30、17:30 推信息表；推送群选的方向和平台里没有这份公告的项目时不推">等信息表</span>;
 }
 
 export default function OpportunitiesAdmin() {
@@ -118,12 +119,12 @@ export default function OpportunitiesAdmin() {
       <Card title="业务口径" className="mb-5" right={<Button size="sm" onClick={reset}>恢复默认</Button>}>
         <div className="grid gap-3">
           <Field label="业务方向" hint="每行一个方向：“方向名：词、词、词”。项目的名称、采购内容命中某行的词，就归到这个方向；方向名会显示在列表的筛选和推送里">
-            <Textarea rows={Math.max(5, linesText.split("\n").length + 1)} value={linesText} onChange={(e) => setLinesText(e.target.value)} className="font-mono text-[12.5px]" />
+            <Textarea rows={Math.max(5, linesText.split("\n").length + 1)} value={linesText} onChange={(e) => setLinesText(e.target.value)} className="font-mono text-ui-caption-lg" />
           </Field>
           <Field label="排除词" hint="用顿号或逗号隔开。命中这些词的项目直接算无关，例如土建、物业">
-            <Textarea rows={2} value={excludeText} onChange={(e) => setExcludeText(e.target.value)} className="font-mono text-[12.5px]" />
+            <Textarea rows={2} value={excludeText} onChange={(e) => setExcludeText(e.target.value)} className="font-mono text-ui-caption-lg" />
           </Field>
-          {error && <p role="alert" className="text-[13px] text-hot">{error}</p>}
+          {error && <p role="alert" className="text-ui-label text-hot">{error}</p>}
           <div className="flex justify-end">
             <Button tone="primary" onClick={save}>保存</Button>
           </div>
@@ -144,8 +145,8 @@ export default function OpportunitiesAdmin() {
                 render: (n) => (
                   <div className="min-w-[280px]">
                     <Link to={`/opportunities/${encodeURIComponent(n.id)}`} className="font-medium text-ink hover:text-accent">{n.title}</Link>
-                    <div className="mt-0.5 text-[11.5px] text-ink-4">{SOURCE_NAMES[n.source]} · <Time at={n.discoveredAt} /></div>
-                    {n.error && <div className="mt-0.5 break-words text-[12px] text-hot">{n.error}</div>}
+                    <div className="mt-0.5 text-ui-caption-md text-ink-4">{SOURCE_NAMES[n.source]} · <Time at={n.discoveredAt} /></div>
+                    {n.error && <div className="mt-0.5 break-words text-ui-caption text-hot">{n.error}</div>}
                   </div>
                 ),
               },

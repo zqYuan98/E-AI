@@ -152,17 +152,24 @@ test("expiry, unknown token, logout isolation and explicit development mode reta
   assert.equal(await sessionPrincipal(undefined), null);
 });
 
-test("the session cookie is Secure only when the request itself is HTTPS, whatever SITE_URL says", { skip: !ADMIN }, async () => {
-  config.siteUrl = "https://example.test";
-  const sessionCookie = async (path: string, headers: Record<string, string>) => {
-    const res = await realFetch(`${base}${path}`, { method: "POST", redirect: "manual", body: `password=${encodeURIComponent(PASSWORD_A)}`,
-      headers: { "content-type": "application/x-www-form-urlencoded", ...headers } });
-    assert.equal(res.status, 303);
-    return res.headers.getSetCookie().find((line) => line.startsWith(`${SESSION_COOKIE}=`))!;
-  };
-  // A browser drops a Secure cookie on a plain-HTTP page (a LAN address, a published container port).
-  assert.doesNotMatch(await sessionCookie("/api/auth/password", {}), /;\s*Secure\b/);
-  assert.match(await sessionCookie("/api/auth/password", { "x-forwarded-proto": "https" }), /;\s*Secure\b/);
-  assert.doesNotMatch(await sessionCookie("/api/auth/logout", {}), /;\s*Secure\b/);
-  assert.match(await sessionCookie("/api/auth/logout", { "x-forwarded-proto": "https" }), /;\s*Secure\b/);
+test("the configured HTTPS origin secures the admin cookie across the internal proxy", { skip: !ADMIN }, async () => {
+  for (const origin of ["http://example.test", "https://example.test"]) {
+    config.siteUrl = origin;
+    const login = await realFetch(`${base}/api/auth/password`, {
+      method: "POST", redirect: "manual", body: new URLSearchParams({ password: PASSWORD_A }), headers: { origin },
+    });
+    assert.equal(login.status, 303);
+    const issued = login.headers.getSetCookie().find((line) => line.startsWith(`${SESSION_COOKIE}=`))!;
+    const header = issued.split(";")[0]!;
+    const admin = await sessionPrincipal(header);
+    assert.ok(admin);
+    const logout = await realFetch(`${base}/api/auth/logout`, {
+      method: "POST", redirect: "manual", headers: { cookie: header, origin, "x-csrf-token": admin.csrf },
+    });
+    assert.equal(logout.status, 303);
+    for (const value of [issued, logout.headers.getSetCookie()[0]!]) {
+      assert.equal(/;\s*Secure\b/.test(value), origin.startsWith("https:"));
+    }
+    assert.equal(await sessionPrincipal(header), null);
+  }
 });

@@ -1,3 +1,4 @@
+import { ACCESS, useHiddenPaths } from "../lib/access";
 import { type ReactNode } from "react";
 import { useRouteLoaderData } from "react-router";
 import { POLICY, SITE } from "@aihot/site";
@@ -6,7 +7,7 @@ import type { Route } from "./+types/more";
 import type { loader as rootLoader } from "../root";
 import { useChangelogDot } from "../components/shell/Sidebar";
 import { PhoneBar } from "../components/shell/PhoneBar";
-import { topicsInNav } from "../components/shell/nav";
+import { agentInNav, topicsInNav } from "../components/shell/nav";
 import type { Screen } from "../components/shell/screens";
 import { edgeTtl } from "../lib/api.server";
 import { useHydrated } from "../lib/hydration";
@@ -86,6 +87,8 @@ export default function MorePage() {
   const root = useRouteLoaderData<typeof rootLoader>("root");
   const changelogDot = useChangelogDot(root?.changelogVersion ?? null);
   const starred = useStarred();
+  const hidden = useHiddenPaths();
+  const links = tools().filter((row) => (row.to !== "/agent" || agentInNav) && !hidden.includes(row.to));
   // The count is this browser's: shown once the page runs here, never in the shared server copy.
   const here = useHydrated();
   const Account = webModules().find((m) => m.account)?.account;
@@ -96,7 +99,7 @@ export default function MorePage() {
       <div className="wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-4 2xl:grid-cols-3">
         <Group>
           {Account && <Account place="me" />}
-          <RowLink row={{ to: "/starred", label: L("收藏", "Saved"), icon: <IconBookmark size={20} />, detail: here && starred.length > 0 ? <span className="num">{starred.length}</span> : undefined, nofollow: true }} />
+          {!ACCESS && <RowLink row={{ to: "/starred", label: L("收藏", "Saved"), icon: <IconBookmark size={20} />, detail: here && starred.length > 0 ? <span className="num">{starred.length}</span> : undefined, nofollow: true }} />}
           <li className="flex min-h-[56px] items-center gap-3 px-4 text-ui-body-lg font-medium text-ink">
             <span className="text-ink-3">
               <IconMoon size={20} />
@@ -104,11 +107,11 @@ export default function MorePage() {
             <span className="flex-1">{t("外观", "Appearance")}</span>
             <ThemeSwitch className="w-[138px]" />
           </li>
-          <li className="flex min-h-[56px] items-center gap-3 px-4 text-ui-body-lg font-medium text-ink">
+          {!ACCESS && <li className="flex min-h-[56px] items-center gap-3 px-4 text-ui-body-lg font-medium text-ink">
             <span className="w-5 text-center text-ink-3" aria-hidden="true">Aa</span>
             <span className="flex-1">{t("字体", "Font")}</span>
             <FontSelect />
-          </li>
+          </li>}
           {ENGLISH && (
             <li className="flex min-h-[56px] items-center gap-3 px-4 text-ui-body-lg font-medium text-ink">
               <span className="text-ink-3">
@@ -119,11 +122,11 @@ export default function MorePage() {
             </li>
           )}
         </Group>
-        <Group title={t("工具", "Tools")}>
-          {tools().map((r) => (
+        {links.length > 0 && <Group title={t("更多内容", "Explore")}>
+          {links.map((r) => (
             <RowLink key={r.to} row={r} />
           ))}
-        </Group>
+        </Group>}
         <Group title={t("关于", "About")}>
           <RowLink row={{ to: "/about", label: L(`关于 ${SITE.name}`, `About ${SITE.name}`), icon: <IconHeart size={20} /> }} />
           <RowLink row={{ to: "/changelog", label: L("更新日志", "Changelog"), icon: <IconSparkles size={20} /> }} dot={changelogDot} />
@@ -134,7 +137,7 @@ export default function MorePage() {
         {/* The terms and the privacy notice have no English edition: English links to the Chinese pages. */}
         {t(<Link viewTransition to="/terms" className="hover:text-ink-2">{POLICY.terms.name}</Link>, <a href="/terms" className="hover:text-ink-2">{ENGLISH?.policyLinks.terms ?? POLICY.terms.name}</a>)}
         {t(<Link viewTransition to="/privacy" className="hover:text-ink-2">隐私说明</Link>, <a href="/privacy" className="hover:text-ink-2">{ENGLISH?.policyLinks.privacy ?? "Privacy"}</a>)}
-        <a href={feedPath("/feed.xml", locale)} className="hover:text-ink-2">RSS</a>
+        {!ACCESS && <a href={feedPath("/feed.xml", locale)} className="hover:text-ink-2">RSS</a>}
         {SITE.github && <a href={SITE.github} target="_blank" rel="noopener noreferrer" className="hover:text-ink-2">{t("GitHub 开源", "Open source on GitHub")}</a>}
         {SITE.poweredBy && <a href={SITE.poweredBy.url} target="_blank" rel="noopener" className="hover:text-ink-2">{t(<>由 {SITE.poweredBy.name} 驱动</>, <>Powered by {SITE.poweredBy.name}</>)}</a>}
         <Filings className="hover:text-ink-2" badgeSize={13} />

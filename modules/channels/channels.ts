@@ -35,7 +35,7 @@ export const CHANNELS = {
     searchHint: "搜政策名、部门或关键词",
     defaults: {
       title: "政策动态",
-      lead: "主管部门、电网和发电企业的政策、规划、监管要求，以及标准的发布和征求意见。整份文件的目标和条款在政策文件库里看。",
+      lead: "跟进政策发布、监管要求、标准和征求意见。",
       rows: [{ label: "类型", chips: tags("政策/规划", "标准规范") }],
     },
   },
@@ -44,7 +44,6 @@ export const CHANNELS = {
     tab: "trends",
     categories: ["applications", "models", "compute", "industry", "research", "opinion"],
     autoTopics: true,
-    link: { to: "/hot", label: "热点榜" },
     searchHint: "搜标题和摘要，例如 虚拟电厂",
     defaults: {
       title: "行业热点",

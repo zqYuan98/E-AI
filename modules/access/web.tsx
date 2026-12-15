@@ -2,7 +2,8 @@
 // 不占每一页的顶部。
 import { notifyAccessChange } from "@aihot/web/lib/access-browser";
 import { useState } from "react";
-import { Link, useRouteLoaderData } from "react-router";
+import { useRouteLoaderData } from "react-router";
+import { Link } from "@aihot/web/lib/link";
 import type { AccessPrincipal } from "@aihot/contracts/access";
 import { defineWebModule, type AccountPlace } from "@aihot/web/modules";
 
@@ -32,10 +33,10 @@ function Account({ place }: { place: AccountPlace }) {
     </>
   );
   const alert = error && <p role="alert" className="mt-1.5 text-hot">{error}</p>;
-  if (place !== "me" && place !== "menu") return null;
-  if (place === "menu") {
+  if (place !== "me" && place !== "sidebar") return null;
+  if (place === "sidebar") {
     return (
-      <section aria-label="当前成员" className="mx-1 border-t border-line px-1 pt-2.5 text-[12px] text-ink-3">
+      <section aria-label="当前成员" className="mx-1 mb-2 border-t border-line px-1 pt-2.5 text-ui-caption text-ink-3">
         <div className="truncate font-medium text-ink-2" title={principal.name}>{principal.name}</div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">{actions}</div>
         {alert}
@@ -44,11 +45,11 @@ function Account({ place }: { place: AccountPlace }) {
   }
   // The desktop sidebar already holds it.
   return (
-    <section aria-label="当前成员" className="card mb-5 px-4 py-3.5 text-[14px] text-ink-3">
+    <section aria-label="当前成员" className="card mb-5 wide:hidden px-4 py-3.5 text-ui-body-sm text-ink-3">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="truncate text-[16px] font-semibold text-ink">{principal.name}</div>
-          <div className="mt-0.5 text-[12.5px] text-ink-4">{member ? "成员账号" : "管理员"}</div>
+          <div className="truncate text-ui-body-lg font-semibold text-ink">{principal.name}</div>
+          <div className="mt-0.5 text-ui-caption-lg text-ink-4">{member ? "成员账号" : "管理员"}</div>
         </div>
         <div className="flex shrink-0 items-center gap-4">{actions}</div>
       </div>

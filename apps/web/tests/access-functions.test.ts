@@ -15,9 +15,11 @@ assert.ok(ACCESS, "Run in the isolated internal-site fixture");
 const request = (cookie = "aihot_member=fixture") => new Request("http://web.local/policy.data?q=local&_routes=root", { headers: { cookie } });
 
 test("SSR API cookies override differently-cased caller headers and never mix concurrent callers", async t => {
+  const gate = Promise.withResolvers<void>();
   t.mock.method(globalThis, "fetch", async (_input: unknown, init: RequestInit) => {
     const cookie = new Headers(init.headers).get("cookie");
-    await new Promise(resolve => setTimeout(resolve, cookie?.endsWith("a") ? 15 : 1));
+    if (cookie?.endsWith("a")) await gate.promise;
+    else gate.resolve();
     assert.equal(init.cache, "no-store"); assert.equal(init.redirect, "manual");
     return Response.json({ cookie });
   });

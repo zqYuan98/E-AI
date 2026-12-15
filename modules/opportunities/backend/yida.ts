@@ -215,7 +215,10 @@ async function saveStatus(s: QualificationSync): Promise<void> {
 
 export async function syncStatus(): Promise<QualificationSync | null> {
   const [row] = await sql<{ value: QualificationSync }[]>`SELECT value FROM settings WHERE key = ${STATUS_KEY}`;
-  return row?.value ?? null;
+  if (!row?.value.error) return row?.value ?? null;
+  // A failed sync leaves the previous records intact. Show their actual age.
+  const [saved] = await sql<{ at: Date | null }[]>`SELECT max(synced_at) AS at FROM opp_company_quals`;
+  return { ...row.value, lastSuccess: saved?.at?.toISOString() };
 }
 
 export async function loadQualifications(): Promise<CompanyQualification[]> {

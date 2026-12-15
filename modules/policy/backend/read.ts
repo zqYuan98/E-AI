@@ -1,4 +1,4 @@
-// 政策规划库的读取：列表（带筛选）、关键目标对照表（只收写明目标年份的）、单份文件的详情和它的原文、解读、报道。
+// 政策文件库的读取：列表（带筛选）、关键目标对照表（只收写明目标年份的）、单份文件的详情和它的原文、解读、报道。
 // 资料在公开层被撤回的，不出现在“相关报道”里；主资料被撤回的文件整份不出现。能在站内打开的报道给出站内地址。
 import { sql } from "@aihot/backend/db";
 import { listedCondition } from "@aihot/backend/publication/scope";
@@ -64,4 +64,8 @@ export async function loadPolicy(id: number): Promise<PolicyDocDetail | null> {
     ...card(r), targets: r.targets, tasks: r.tasks, aiClauses: r.ai_clauses, url: r.url,
     reports: reports.map((x) => ({ title: x.title, source: x.source, url: x.url, role: x.role, itemId: x.item_id, at: x.at?.toISOString() ?? null })),
   };
+}
+
+export function readerLists() {
+  return { "/policy": sql`SELECT 1 FROM policy_docs d JOIN articles a ON a.id = d.primary_article_id WHERE ${visible}` };
 }

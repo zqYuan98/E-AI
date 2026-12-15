@@ -74,6 +74,8 @@ async function fixture(options: FixtureOptions = {}) {
       if (options.redirectSession) { res.writeHead(302, { location: options.redirectSession }); res.end(); return; }
       return reply(options.sessionStatus ?? 200, "application/json", JSON.stringify(options.sessionBody ?? { kind: "member", id: "member:1", name: SECRET, csrf: CSRF }));
     }
+    if (auth && (p === "/starred" || p === "/agent")) { res.writeHead(302, { location: "/more" }); res.end(); return; }
+    if (auth && p === "/tenders") { res.writeHead(308, { location: "/opportunities" }); res.end(); return; }
     if (auth && p === "/api/v1/items" && options.redirectRead) { res.writeHead(302, { location: options.redirectRead }); res.end(); return; }
     if (p === "/api/health") return reply(200, "application/json", '{"ok":true}');
     if (p.startsWith("/api/v1/agent")) return reply(200, "text/markdown", SECRET);

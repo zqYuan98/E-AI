@@ -1,3 +1,5 @@
+import { copyText } from "@aihot/web/lib/clipboard";
+import { scrollBehavior } from "@aihot/web/lib/motion";
 import { notifyAccessChange } from "@aihot/web/lib/access-browser";
 import { useRef, useState, type FormEvent } from "react";
 import { useLoaderData, type LoaderFunctionArgs } from "react-router";
@@ -12,8 +14,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
   return adminGet<{ rows: Member[] }>(request, "/api/admin/access/members");
 }
 export const meta = () => [{ title: "成员管理" }, { name: "robots", content: "noindex, nofollow" }];
-const field = "mt-1.5 h-10 w-full rounded-control border border-line-strong bg-surface px-3 text-[14px] text-ink focus:border-accent";
-const small = "rounded-control px-2 py-1 text-[12px] text-ink-3 ring-1 ring-line hover:bg-bg-sunk hover:text-ink";
+const field = "mt-1.5 h-10 w-full rounded-control border border-line-strong bg-surface px-3 text-ui-body-sm text-ink focus:border-accent";
+const small = "rounded-control px-2 py-1 text-ui-caption text-ink-3 ring-1 ring-line hover:bg-bg-sunk hover:text-ink";
 
 /** 16 characters without the look-alikes (0/O, 1/l/I): about 93 bits, easy to read out or type. */
 const READABLE = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
@@ -53,7 +55,7 @@ export default function Members() {
     setReset(member); setError(""); setVisible(false);
     // On a phone the form sits below the list: bring it into view, ready to type.
     requestAnimationFrame(() => {
-      formCard.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      formCard.current?.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
       passwordInput()?.focus();
     });
   }
@@ -67,7 +69,7 @@ export default function Members() {
     const value = passwordInput()?.value ?? "";
     if (!value) return toast("先填写或生成密码", "info");
     try {
-      await navigator.clipboard.writeText(value);
+      await copyText(value);
       toast("密码已复制，请通过安全渠道发给成员", "ok");
     } catch {
       setVisible(true);
@@ -77,9 +79,9 @@ export default function Members() {
   return <AdminPage title="成员管理" subtitle="成员可阅读内部资料，不能进入后台；成员在侧栏底部（手机在“我的”页）修改自己的密码。停用或重置密码会立即撤销已有会话，停用的成员可以恢复。">
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <Card title="已授权成员">
-        {!rows.length && <p className="py-8 text-center text-[13px] text-ink-4">还没有成员，在右侧（手机在下方）创建第一个账号。</p>}
+        {!rows.length && <p className="py-8 text-center text-ui-label text-ink-4">还没有成员，在右侧（手机在下方）创建第一个账号。</p>}
         <ul className="divide-y divide-line">{rows.map(member => <li key={member.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
-          <div className="min-w-0"><div className="flex items-center gap-2"><span className="break-words text-[14px] font-medium text-ink">{member.name}</span><Badge tone={member.disabled ? "muted" : "ok"}>{member.disabled ? "已停用" : "可用"}</Badge></div><p className="mt-1 break-all text-[12px] text-ink-4">{member.username}</p></div>
+          <div className="min-w-0"><div className="flex items-center gap-2"><span className="break-words text-ui-body-sm font-medium text-ink">{member.name}</span><Badge tone={member.disabled ? "muted" : "ok"}>{member.disabled ? "已停用" : "可用"}</Badge></div><p className="mt-1 break-all text-ui-caption text-ink-4">{member.username}</p></div>
           <div className="flex gap-2"><button disabled={busy} onClick={() => startReset(member)} className={buttonClass("secondary")}>重置密码</button>
             <button disabled={busy} className={buttonClass("secondary")} onClick={() => setToggle(member)}>{member.disabled ? "恢复" : "停用"}</button></div>
         </li>)}</ul>
@@ -87,15 +89,15 @@ export default function Members() {
       <div ref={formCard}>
         <Card title={reset ? `重置密码 · ${reset.name}` : "创建成员"}>
           <form key={reset?.id ?? "new"} onSubmit={event => submit(event, reset ?? undefined)} className="space-y-4">
-            {!reset && <><label className="block text-[13px] text-ink-2">用户名<input className={field} name="username" required pattern="[A-Za-z0-9_.-]{3,64}" minLength={3} maxLength={64} autoComplete="off" /><span className="mt-1 block text-[11px] text-ink-4">3–64 位字母、数字或 ._-</span></label><label className="block text-[13px] text-ink-2">显示名称<input className={field} name="name" maxLength={120} autoComplete="off" placeholder="不填就用用户名" /></label></>}
-            <label className="block text-[13px] text-ink-2">{reset ? "新密码" : "初始密码"}<input className={field} name="password" type={visible ? "text" : "password"} autoComplete="new-password" required minLength={12} maxLength={1024} spellCheck={false} /></label>
+            {!reset && <><label className="block text-ui-label text-ink-2">用户名<input className={field} name="username" required pattern="[A-Za-z0-9_.-]{3,64}" minLength={3} maxLength={64} autoComplete="off" /><span className="mt-1 block text-ui-caption-sm text-ink-4">3–64 位字母、数字或 ._-</span></label><label className="block text-ui-label text-ink-2">显示名称<input className={field} name="name" maxLength={120} autoComplete="off" placeholder="不填就用用户名" /></label></>}
+            <label className="block text-ui-label text-ink-2">{reset ? "新密码" : "初始密码"}<input className={field} name="password" type={visible ? "text" : "password"} autoComplete="new-password" required minLength={12} maxLength={1024} spellCheck={false} /></label>
             <div className="-mt-2 flex flex-wrap items-center gap-2">
               <button type="button" className={small} onClick={generate}>生成</button>
               <button type="button" className={small} onClick={() => setVisible(v => !v)}>{visible ? "隐藏" : "显示"}</button>
               <button type="button" className={small} onClick={copy}>复制</button>
-              <span className="text-[11px] text-ink-4">至少 12 字符，保存后通过安全渠道告知成员</span>
+              <span className="text-ui-caption-sm text-ink-4">至少 12 字符，保存后通过安全渠道告知成员</span>
             </div>
-            {error && <p role="alert" className="text-[12px] text-hot">{error}</p>}
+            {error && <p role="alert" className="text-ui-caption text-hot">{error}</p>}
             <div className="flex gap-2"><button disabled={busy} className={buttonClass("primary")} type="submit">{busy ? "处理中…" : reset ? "确认重置" : "创建成员"}</button>{reset && <button type="button" className={buttonClass("secondary")} onClick={() => { setReset(null); setVisible(false); }}>取消</button>}</div>
           </form>
         </Card>

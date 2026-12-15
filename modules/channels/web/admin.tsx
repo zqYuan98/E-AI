@@ -38,7 +38,7 @@ function ChannelForm({ c, onSave, onReset }: { c: AdminChannel; onSave: (text: C
   const [rows, setRows] = useState(formatRows(c.current.rows));
   return (
     <Card
-      title={<span className="inline-flex items-center gap-2">{c.current.title}<span className="font-mono text-[12px] text-ink-4">{c.path}</span>{c.customized ? <Badge tone="info">已改过</Badge> : <Badge tone="muted">默认</Badge>}</span>}
+      title={<span className="inline-flex items-center gap-2">{c.current.title}<span className="font-mono text-ui-caption text-ink-4">{c.path}</span>{c.customized ? <Badge tone="info">已改过</Badge> : <Badge tone="muted">默认</Badge>}</span>}
       right={c.customized ? <Button size="sm" onClick={onReset}>恢复默认</Button> : undefined}
       className="mb-5"
     >
@@ -46,7 +46,7 @@ function ChannelForm({ c, onSave, onReset }: { c: AdminChannel; onSave: (text: C
         <Field label="标题" hint="页面上的大标题，最多 12 个字；侧栏和手机底栏的名字不随它变"><Input value={title} maxLength={12} onChange={(e) => setTitle(e.target.value)} /></Field>
         <Field label="介绍" hint="标题下面的一段话，最多 200 个字"><Textarea rows={2} value={lead} maxLength={200} onChange={(e) => setLead(e.target.value)} /></Field>
         <Field label="筛选项" hint="每行一组：“行名：项、项、项”。一项写词表里的标签；要换个显示名写“显示名=标签”；按关键词搜写“显示名=搜:关键词”。最多 4 行，每行最多 12 项">
-          <Textarea rows={Math.max(3, c.current.rows.length + 1)} value={rows} onChange={(e) => setRows(e.target.value)} className="font-mono text-[12.5px]" />
+          <Textarea rows={Math.max(3, c.current.rows.length + 1)} value={rows} onChange={(e) => setRows(e.target.value)} className="font-mono text-ui-caption-lg" />
         </Field>
         <div className="flex justify-end">
           <Button tone="primary" onClick={() => onSave({ title, lead, rows: parseRows(rows) })}>保存</Button>
@@ -68,8 +68,8 @@ export default function ChannelsAdmin() {
           onSave={(text) => setAction({ key: c.key, text })} onReset={() => setAction({ key: c.key, text: null })} />
       ))}
       <Card title="能用的标签" className="mb-5">
-        <p className="mb-2 text-[12.5px] text-ink-3">筛选项里的标签必须是下面这些（模型给每条资料打的就是这些词）。没有合适标签的，用“显示名=搜:关键词”。</p>
-        <div className="flex flex-wrap gap-1.5">{tags.map((t) => <span key={t} className="rounded-mark bg-bg-sunk px-1.5 py-0.5 text-[12px] text-ink-2">{t}</span>)}</div>
+        <p className="mb-2 text-ui-caption-lg text-ink-3">筛选项里的标签必须是下面这些（模型给每条资料打的就是这些词）。没有合适标签的，用“显示名=搜:关键词”。</p>
+        <div className="flex flex-wrap gap-1.5">{tags.map((t) => <span key={t} className="rounded-mark bg-bg-sunk px-1.5 py-0.5 text-ui-caption text-ink-2">{t}</span>)}</div>
       </Card>
       <ReasonDialog
         open={action !== null}

@@ -68,8 +68,7 @@ test("anonymous health is minimal and never reaches the database; only explicit 
   assert.equal(head.body, "");
   assert.equal((await app.inject({ url: "/api/auth/options" })).statusCode, 200);
   const callback = await app.inject({ url: "/api/auth/callback?state=invalid" });
-  assert.equal(callback.statusCode, 403);
-  assert.match(callback.body, /登录状态已失效/);
+  assert.equal(callback.statusCode, 401, "retired login callbacks are not open");
   privateHeaders(callback.headers);
 });
 

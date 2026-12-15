@@ -7,16 +7,9 @@ import { audit, Conflict } from "../audit.ts";
 import { keyHint, parseStoredProviderInput, PROVIDER_KEY } from "../providers/model-providers.ts";
 import { loadStoredProviders, sealApiKey } from "../providers/model-store.ts";
 import { envProviderKeys, invalidateStoredModels, MODELS, refreshStoredModels } from "../providers/llm.ts";
-import { capabilities, invalidateModelCache } from "../editorial/models.ts";
+import { stepsUsing, invalidateModelCache } from "../editorial/models.ts";
 
 const bad = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
-
-/** Steps whose model is switched (on the admin page) to this provider. */
-async function stepsUsing(key: string): Promise<string[]> {
-  const rows = await sql<{ key: string }[]>`SELECT key FROM settings WHERE key LIKE 'models.%' AND value->>'model' = ${key}`;
-  const labels = capabilities();
-  return rows.map((r) => r.key.slice("models.".length)).map((k) => labels[k]?.label.split("（")[0] ?? k);
-}
 
 export async function listProviders(): Promise<BeforeJson<AdminModelProvider>[]> {
   const rows = await loadStoredProviders();

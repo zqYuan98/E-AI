@@ -1,3 +1,4 @@
+import { pollFor } from "./poll.ts";
 // The admin's run switches pause and resume collection and model calls beneath the environment's valves: a paused
 // model call waits like a full budget window (never a failure), and the admin cannot turn on what the environment does not allow.
 import { gate, pointModels, stub, tag } from "./setup.ts";
@@ -75,7 +76,7 @@ test("a provider's concurrency limit holds extra calls back until a slot frees, 
   try {
     await saveProvider(key, { label: "限并发", model: "m", baseUrl: `${provider.url}/v1`, apiKey: "sk-test-concurrency-0123456789", maxConcurrency: 1 }, "add", "test");
     const calls = [ask(key, `c1-${tag()}`), ask(key, `c2-${tag()}`), ask(key, `c3-${tag()}`)];
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pollFor(() => provider.hits() >= 1, "provider admission");
     assert.equal(provider.hits(), 1, "only one call is at the provider");
     hold.open();
     assert.deepEqual((await Promise.all(calls)).map((r) => r.data.ok), [true, true, true]);

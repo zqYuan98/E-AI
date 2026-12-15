@@ -1,3 +1,5 @@
+import { webModules } from "../../site-modules";
+import { ACCESS, useHiddenPaths } from "../../lib/access";
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 import { IntentLink } from "../ui/IntentLink";
@@ -24,9 +26,9 @@ export function useChangelogDot(latestVersion: string | null): boolean {
   const seen = useChangelogSeen();
   const mounted = useHydrated();
   useEffect(() => {
-    if (mounted && latestVersion && !seen && getReadIds().length === 0) setChangelogSeen(latestVersion);
+    if (!ACCESS && mounted && latestVersion && !seen && getReadIds().length === 0) setChangelogSeen(latestVersion);
   }, [mounted, latestVersion, seen]);
-  if (!mounted || !latestVersion) return false;
+  if (ACCESS || !mounted || !latestVersion) return false;
   return seen ? seen < latestVersion : getReadIds().length > 0;
 }
 
@@ -59,6 +61,7 @@ function SideLink({ item, dot, active }: { item: NavItem; dot: boolean; active: 
 function Rail({ dot }: { dot: boolean }) {
   const pathname = pagePath(useLocation().pathname);
   const locale = useLocale();
+  const hidden = useHiddenPaths();
   const t = useT();
   const { tab: screenTab, home } = useScreen();
   const [railRef, railOverscroll] = useContainedScroll<HTMLElement>();
@@ -68,7 +71,7 @@ function Rail({ dot }: { dot: boolean }) {
         <RingMark className="size-7" />
       </Link>
       <nav className="flex w-full flex-col gap-1" aria-label={t("主导航", "Main")}>
-        {rail(locale).map((tab) => {
+        {rail(locale, hidden).map((tab) => {
           const on = railIsActive(tab, pathname, screenTab ?? home);
           const Icon = tab.icon;
           return (
@@ -97,9 +100,11 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
   const dot = useChangelogDot(changelogVersion);
   const pathname = pagePath(useLocation().pathname);
   const locale = useLocale();
+  const hidden = useHiddenPaths();
   const t = useT();
   const [columnRef, columnOverscroll] = useContainedScroll<HTMLElement>();
   const [navRef, navOverscroll] = useContainedScroll<HTMLElement>();
+  const Account = ACCESS && webModules().find((m) => m.account)?.account;
   const footRef = useRef<HTMLDivElement>(null);
   // The links scroll between the wordmark and the footer; in a short window the footer would leave them
   // only a few rows, so the whole column scrolls instead.
@@ -111,7 +116,7 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
           <Wordmark size={26} />
         </Link>
         <nav ref={navRef} className={`scrollbar-thin -mx-1 flex-1 overflow-y-auto px-1 short:flex-none short:overflow-visible ${navOverscroll}`} aria-label={t("主导航", "Main")}>
-          {sidebar(locale).map((section) => {
+          {sidebar(locale, hidden).map((section) => {
             // Only the most specific entry of a section is lit, so a detail page does not light the list above it too.
             const lit = activeSidebarItem(section.items, pathname);
             return (
@@ -131,7 +136,7 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
           })}
         </nav>
         <div className="mt-2 space-y-2.5 px-1 pt-1">
-          {/* GitHub keeps its mark on the left; the account and the settings sit under 更多 beside it. */}
+          {Account && <Account place="sidebar" />}
           <div ref={footRef} className="mx-1 flex items-center gap-2">
             {SITE.github && (
               <a

@@ -137,10 +137,10 @@ test("a translation lookup spanning a reconnect cannot cache its miss", async t 
 test("topic pages and the directory recheck offline seats and reuse connected seats until notified", async t => {
   useConnectedCache(t);
   const id = "topic-report";
-  await article(id, ["Agent"]);
+  await article(id, ["智能体"]);
   const read = async () => {
-    const [page, directory] = await Promise.all([loadTopicPage("agent", 1), listTopicSummaries()]);
-    const topic = directory.topics.find(t => t.slug === "agent");
+    const [page, directory] = await Promise.all([loadTopicPage("agents-rag", 1), listTopicSummaries()]);
+    const topic = directory.topics.find(t => t.slug === "agents-rag");
     assert.ok(page && topic);
     return [page.topic.latest?.title ?? null, topic.latest?.title ?? null];
   };

@@ -1,3 +1,5 @@
+import { describe } from "node:test";
+import { ACCESS } from "../apps/web/app/lib/access.ts";
 // Engine-pure standalone tests for Phase B Topics, Multi-Source Stories Archive, Link Graph & Bilingual GEO:
 // - /stories & /en/stories SSR pagination, JSON-LD, hreflang reciprocity, redirects & cache eviction;
 // - Expanded entity/tag topics in industry/topics.json & /topics quality-gate filtering (zero thin hubs);
@@ -137,6 +139,8 @@ const api = fakeApi((url, res) => {
   return undefined;
 });
 
+// Anonymous page fixtures run with the public build in apps/web/tests/check-isolated.ts.
+describe("public pages", { skip: ACCESS ? "runs in the public fixture" : false }, () => {
 before(async () => { web = await startWebServer(api); });
 after(async () => { await web?.stop(); });
 
@@ -207,16 +211,16 @@ test("/stories and /en/stories render indexable page 1 with CollectionPage+ItemL
   }
 });
 
-test("expanded industry/topics.json covers all ENTITIES + RAG/search and /topics hides non-indexable thin hubs", async () => {
+test("industry topics use configured entities and power-sector fields and /topics hides non-indexable thin hubs", async () => {
   const pack = JSON.parse(readFileSync(new URL("../industry/topics.json", import.meta.url), "utf8")) as {
     topics: Array<{ slug: string; entityId?: string; tags?: string[] }>;
   };
   const slugs = new Set(pack.topics.map((t) => t.slug));
   const entityIds = new Set(pack.topics.map((t) => t.entityId).filter(Boolean));
-  for (const id of Object.keys(ENTITIES)) {
-    assert.ok(entityIds.has(id), `entity ${id} must have a topic in industry/topics.json`);
+  for (const id of entityIds) {
+    assert.ok(id && id in ENTITIES, `topic for ${id} must use a configured company`);
   }
-  assert.ok(slugs.has("rag") && slugs.has("search"), "RAG and search tags must have field topics");
+  assert.ok(slugs.has("agents-rag") && slugs.has("inspection"), "knowledge bases and inspection have field topics");
   for (const t of pack.topics) {
     assert.ok(TOPIC_EN[t.slug]?.name && TOPIC_EN[t.slug]?.definition, `TOPIC_EN must define ${t.slug}`);
   }
@@ -347,4 +351,6 @@ test("bilingual llms.txt and /en/llms.txt cover evergreen routes cleanly and sta
     assert.ok(!gatedZh.includes("/free-tokens/api"), "inactiveZhPaths omits 404 /free-tokens/api");
     assert.ok(!gatedZh.includes("/leaderboard/open-weights"), "inactiveZhPaths omits 404 /leaderboard/open-weights");
   }
+});
+
 });

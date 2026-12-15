@@ -6,6 +6,7 @@ import { authorized, FEED_LIMIT, feedPage, feedStatus, feedToken } from "./backe
 
 export const tenders: ServerModule = {
   name: "tenders",
+  tables: { tender_notices: "core" },
   models: { tenders: { label: "招采公告解析（公告类型、标包、关键时间、资格要求）", env: "TENDERS_MODEL", purposes: ["tender_extract"] } },
   schedules: [{ name: "tenders.extract", cron: "3,18,33,48 * * * *", run: extractPending, missed: "skip", when: () => feedToken() !== null }],
   http: (app) => {

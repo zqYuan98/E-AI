@@ -1,4 +1,4 @@
-// 政策规划库的接口数据（api 和网页共用）。
+// 政策文件库的接口数据（api 和网页共用）。
 export const POLICY_LEVELS = { national: "国家部委", sgcc: "国家电网", csg: "南方电网", generation: "发电集团", local: "地方", other: "其他" } as const;
 export type PolicyLevel = keyof typeof POLICY_LEVELS;
 

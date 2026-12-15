@@ -1,6 +1,6 @@
 # One image for every role: setup (migrations and seed), api, worker and web.
 # Build arg NPM_REGISTRY switches the npm registry (e.g. https://registry.npmmirror.com in mainland China).
-FROM node:24-trixie-slim AS base
+FROM node:24.22.1-trixie-slim AS base
 WORKDIR /app
 # Build arg APT_MIRROR (e.g. http://mirrors.cloud.tencent.com: plain http, the slim image has no CA certificates yet) replaces deb.debian.org when the server cannot
 # reach it reliably; packages are still verified against Debian's signing keys.

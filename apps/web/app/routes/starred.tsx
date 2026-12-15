@@ -1,3 +1,5 @@
+import { redirect } from "react-router";
+import { ACCESS } from "../lib/access";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import type { ItemAvailability } from "@aihot/contracts/site";
@@ -20,6 +22,11 @@ import { Link } from "../lib/link";
 import { apiIn, L, localeOf, translator, useLocale, useT, type Text, type Translate } from "../lib/i18n";
 
 export const handle: Screen = { tab: "me", name: L("收藏", "Saved") };
+
+export function loader() {
+  if (ACCESS) throw redirect("/more");
+  return null;
+}
 
 export function headers() {
   return edgeTtl(300);

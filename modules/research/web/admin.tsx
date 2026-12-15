@@ -1,6 +1,7 @@
 // 后台“研报库管理”：单篇填写或批量导入（JSON），已有研报的隐藏、恢复显示和删除。同一个链接再导入就是更新。
 import { useState } from "react";
-import { Link, useLoaderData, type LoaderFunctionArgs } from "react-router";
+import { useLoaderData, type LoaderFunctionArgs } from "react-router";
+import { Link } from "@aihot/web/lib/link";
 import { adminGet } from "@aihot/web/lib/admin.server";
 import { useAdminAction } from "@aihot/web/features/admin/action";
 import { AdminPage, Badge, Button, Card, DataTable, Empty, Field, Input, ReasonDialog, Textarea } from "@aihot/web/features/admin/ui";
@@ -102,23 +103,23 @@ export default function ResearchAdmin() {
             <div className="flex flex-wrap items-center gap-3">
               <Button tone="primary" busy={pending === "one"} disabled={!form.title.trim() || !form.url.trim()} onClick={addOne}>保存</Button>
               {one ? (
-                <p role={one.ok ? "status" : "alert"} className={`text-[13px] ${one.ok ? "text-ok" : "text-hot"}`}>{one.text}</p>
+                <p role={one.ok ? "status" : "alert"} className={`text-ui-label ${one.ok ? "text-ok" : "text-hot"}`}>{one.text}</p>
               ) : (
-                (!form.title.trim() || !form.url.trim()) && <p className="text-[12.5px] text-ink-4">填好带 * 的标题和原文链接就能保存</p>
+                (!form.title.trim() || !form.url.trim()) && <p className="text-ui-caption-lg text-ink-4">填好带 * 的标题和原文链接就能保存</p>
               )}
             </div>
           </div>
         </Card>
         <Card title="批量导入（JSON）">
-          <p className="mb-3 text-[13px] leading-6 text-ink-3">一次最多 200 篇。不合格的会逐条列出原因，其余照常保存；同一个链接再导入就是更新。</p>
-          <Textarea rows={14} value={json} onChange={(e) => { setJson(e.target.value); setJsonError(null); }} placeholder={EXAMPLE} className="font-mono text-[12px]" />
+          <p className="mb-3 text-ui-label leading-6 text-ink-3">一次最多 200 篇。不合格的会逐条列出原因，其余照常保存；同一个链接再导入就是更新。</p>
+          <Textarea rows={14} value={json} onChange={(e) => { setJson(e.target.value); setJsonError(null); }} placeholder={EXAMPLE} className="font-mono text-ui-caption" />
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button tone="primary" busy={pending === "import"} disabled={!json.trim()} onClick={importJson}>导入</Button>
-            {jsonError && <p role="alert" className="text-[13px] text-hot">{jsonError}</p>}
-            {result && <p role="status" className="text-[13px] text-ink-2">新增 {result.created} 篇，更新 {result.updated} 篇{result.errors.length ? `，${result.errors.length} 篇没导入：` : "。"}</p>}
+            {jsonError && <p role="alert" className="text-ui-label text-hot">{jsonError}</p>}
+            {result && <p role="status" className="text-ui-label text-ink-2">新增 {result.created} 篇，更新 {result.updated} 篇{result.errors.length ? `，${result.errors.length} 篇没导入：` : "。"}</p>}
           </div>
           {result && result.errors.length > 0 && (
-            <ul className="mt-2 space-y-1 text-[12.5px] text-hot">
+            <ul className="mt-2 space-y-1 text-ui-caption-lg text-hot">
               {result.errors.map((e) => <li key={e.index}>第 {e.index + 1} 篇{e.title ? `《${e.title}》` : ""}：{e.message}</li>)}
             </ul>
           )}
@@ -133,9 +134,9 @@ export default function ResearchAdmin() {
             rows={shown}
             rowKey={(r) => r.id}
             columns={[
-              { key: "t", label: "研报", render: (r) => <div className="min-w-[260px]"><Link to={`/research/${r.id}`} className="font-medium text-ink hover:text-accent">{r.title}</Link><div className="mt-0.5 text-[11.5px] text-ink-4">{[r.institution, r.date, r.topics.join("、")].filter(Boolean).join(" · ")}</div></div> },
+              { key: "t", label: "研报", render: (r) => <div className="min-w-[260px]"><Link to={`/research/${r.id}`} className="font-medium text-ink hover:text-accent">{r.title}</Link><div className="mt-0.5 text-ui-caption-md text-ink-4">{[r.institution, r.date, r.topics.join("、")].filter(Boolean).join(" · ")}</div></div> },
               { key: "p", label: "要点", align: "right", render: (r) => <span className="num">{r.pointCount}</span> },
-              { key: "b", label: "录入", render: (r) => <span className="text-[12px] text-ink-4">{r.createdBy}</span> },
+              { key: "b", label: "录入", render: (r) => <span className="text-ui-caption text-ink-4">{r.createdBy}</span> },
               {
                 key: "a", label: "", align: "right",
                 render: (r) => (

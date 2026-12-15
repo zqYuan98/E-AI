@@ -1,3 +1,4 @@
+import { ACCESS } from "../../lib/access";
 // The 精选 home's day-grouped feed: a time rail with cards on desktop, rows under grey day bars on phones.
 // Keeps its place across back navigation and loads further pages. There is no "new items" prompt:
 // readers refresh for the latest head — on phones also by tapping the tab again. The paged lists
@@ -351,7 +352,7 @@ export function Timeline({ initial, filters }: { initial: TimelineResponse; filt
   };
 
   let order = 0;
-  const unreadToggle = (
+  const unreadToggle = !ACCESS && (
     <ToggleChip on={unreadOnly} onToggle={() => { if (!unreadOnly) setReadBefore(readNow()); setUnreadOnly(!unreadOnly); }}>
       {t("只看未读", "Unread only")}
     </ToggleChip>
@@ -362,7 +363,7 @@ export function Timeline({ initial, filters }: { initial: TimelineResponse; filt
   return (
     <div className={`relative transition-opacity ${switching ? "opacity-55 delay-150" : ""}`}>
       {/* Desktop puts it on the first date row; phones, and a list the filter left empty, keep its own row. */}
-      <div className={`mb-2 flex justify-end ${days.length ? "lg:hidden" : ""}`}>{unreadToggle}</div>
+      {!ACCESS && <div className={`mb-2 flex justify-end ${days.length ? "lg:hidden" : ""}`}>{unreadToggle}</div>}
 
       {days.length === 0 && !loadingMore && (
         <div className="lg:card">

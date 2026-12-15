@@ -47,8 +47,8 @@ async function seedReport(opts: {
   await sql`INSERT INTO publications (article_id, source_id, title, summary, url, timeline_at, discovered_at, sort_at,
       selected, seat, eligible, indexable, visibility, visible_after, channel, category, body_mode, tags, story_id, fact_id, updated_at)
     VALUES (${opts.id}, ${opts.sourceId}, ${opts.title}, ${opts.summary}, ${`https://example.org/${opts.id}`},
-      ${opts.at}, ${opts.at}, ${opts.at}, true, true, true, true, 'public', ${opts.at}, 'news', 'ai-models', 'full',
-      ${opts.tags ?? ["模型发布", "Agent"]}, ${opts.storyId ?? null}, ${opts.factId ?? null}, ${opts.at})`;
+      ${opts.at}, ${opts.at}, ${opts.at}, true, true, true, true, 'public', ${opts.at}, 'news', 'models', 'full',
+      ${opts.tags ?? ["大模型发布", "智能体"]}, ${opts.storyId ?? null}, ${opts.factId ?? null}, ${opts.at})`;
 }
 
 async function seedStory(opts: {
@@ -136,7 +136,7 @@ test("stories archive lists multi-source stories newest first, filters /en/stori
   } finally {
     await sql`UPDATE stories SET digest_updated_at = ${olderRow!.digest_updated_at} WHERE id = ${olderRow!.id}`;
   }
-  assert.ok(readyEntry.topics.some((t) => t.slug === "agent"));
+  assert.ok(readyEntry.topics.some((t) => t.slug === "agents-rag"));
 
   // Past-end redirects 307 to last page; invalid page returns 404
   const pastRes = await app.inject("/api/site/stories?page=999");

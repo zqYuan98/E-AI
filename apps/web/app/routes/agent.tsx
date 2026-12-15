@@ -1,3 +1,5 @@
+import { redirect } from "react-router";
+import { ACCESS } from "../lib/access";
 import { namesEn } from "@aihot/contracts/i18n";
 import { useEffect, useState } from "react";
 import { useLoaderData, useSearchParams } from "react-router";
@@ -62,6 +64,7 @@ const BANNERS = AGENT_PARTS.flatMap((p) => (p.Banner ? [p.Banner] : []));
 const useTag = TAG?.useValue ?? (() => null);
 
 export function loader() {
+  if (ACCESS) throw redirect("/more");
   return cachedPage(86_400, {
     // The examples show the configured public address, the same on the server and in the browser.
     base: siteUrl(),

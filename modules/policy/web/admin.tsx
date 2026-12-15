@@ -1,6 +1,7 @@
-// 后台“政策规划库管理”：粘贴网址导入（worker 每分钟处理几条），看导入结果；文件的隐藏、删除和重新抽取。
+// 后台“政策文件库管理”：粘贴网址导入（worker 每分钟处理几条），看导入结果；文件的隐藏、删除和重新抽取。
 import { useState } from "react";
-import { Link, useLoaderData, type LoaderFunctionArgs } from "react-router";
+import { useLoaderData, type LoaderFunctionArgs } from "react-router";
+import { Link } from "@aihot/web/lib/link";
 import { adminGet } from "@aihot/web/lib/admin.server";
 import { useAdminAction } from "@aihot/web/features/admin/action";
 import { AdminPage, Badge, Button, Card, DataTable, Empty, ReasonDialog, Textarea } from "@aihot/web/features/admin/ui";
@@ -13,7 +14,7 @@ interface Data { docs: Doc[]; imports: Import[]; pending: number; failed: number
 export async function loader({ request }: LoaderFunctionArgs) {
   return adminGet<Data>(request, "/api/admin/policy");
 }
-export const meta = () => [{ title: "政策规划库管理" }, { name: "robots", content: "noindex, nofollow" }];
+export const meta = () => [{ title: "政策文件库管理" }, { name: "robots", content: "noindex, nofollow" }];
 
 const STATUS: Record<Import["status"], { label: string; tone: "muted" | "ok" | "warn" | "bad" }> = {
   pending: { label: "排队中", tone: "muted" },
@@ -23,17 +24,17 @@ const STATUS: Record<Import["status"], { label: string; tone: "muted" | "ok" | "
 };
 type Action = { kind: "hide" | "show" | "delete" | "reextract"; doc: Doc };
 const ACTION = {
-  hide: { title: "隐藏", hint: "隐藏后不在政策规划库里显示，数据保留，随时可以恢复显示。", path: "hidden", body: { hidden: true } },
-  show: { title: "恢复显示", hint: "恢复后重新出现在政策规划库里。", path: "hidden", body: { hidden: false } },
+  hide: { title: "隐藏", hint: "隐藏后不在政策文件库里显示，数据保留，随时可以恢复显示。", path: "hidden", body: { hidden: true } },
+  show: { title: "恢复显示", hint: "恢复后重新出现在政策文件库里。", path: "hidden", body: { hidden: false } },
   delete: { title: "删除", hint: "删除这份文件；它的资料不会再被自动收回来。要恢复只能重新导入原文网址。", path: "delete", body: {} },
   reextract: { title: "重新抽取", hint: "用当前的模型和提示词把这份文件的资料重新读一遍，几分钟内完成。", path: "reextract", body: {} },
 } as const;
 
 /** “模型调用”现在的状态（和设置页的运行开关同一套叫法）：导入只在它运行时处理。 */
 function ModelCalls({ state }: { state: Data["modelCalls"] }) {
-  if (state.running) return <p className="mb-3 flex items-center gap-2 text-[13px] text-ink-3">模型调用<Badge tone="ok">运行中</Badge></p>;
+  if (state.running) return <p className="mb-3 flex items-center gap-2 text-ui-label text-ink-3">模型调用<Badge tone="ok">运行中</Badge></p>;
   return (
-    <p className="mb-3 flex flex-wrap items-center gap-2 rounded-card bg-amber/10 px-3 py-2 text-[13px] text-ink-2 ring-1 ring-amber/25">
+    <p className="mb-3 flex flex-wrap items-center gap-2 rounded-card bg-amber/10 px-3 py-2 text-ui-label text-ink-2 ring-1 ring-amber/25">
       模型调用<Badge tone={state.allowed ? "warn" : "bad"}>{state.allowed ? "已暂停" : "服务器已禁用"}</Badge>
       <span>登记的网址先排队，{state.allowed ? "恢复后" : "服务器打开后"}自动处理。</span>
       <Link to="/admin/settings" className="font-medium text-accent hover:underline">去设置页{state.allowed ? "恢复" : "查看"} →</Link>
@@ -57,9 +58,9 @@ export default function PolicyAdmin() {
   };
 
   return (
-    <AdminPage title="政策规划库管理" subtitle="导入国家部委、两网和发电集团的政策规划文件；模型抽取文号、日期、目标和 AI 条款，原话核对不上的不保存。">
+    <AdminPage title="政策文件库管理" subtitle="导入国家部委、两网和发电集团的政策规划文件；模型抽取文号、日期、目标和 AI 条款，原话核对不上的不保存。">
       <Card title="导入原文网址" className="mb-5">
-        <p className="mb-3 text-[13px] leading-6 text-ink-3">
+        <p className="mb-3 text-ui-label leading-6 text-ink-3">
           每行一个原文页面的网址（政府网站、两网官网的正文页）。登记后每分钟处理几条：抓正文、调用模型抽取、入库，结果在下面的“导入记录”里。
         </p>
         <ModelCalls state={data.modelCalls} />
@@ -85,7 +86,7 @@ export default function PolicyAdmin() {
             rows={docs}
             rowKey={(d) => d.id}
             columns={[
-              { key: "n", label: "文件", render: (d) => <div className="min-w-[260px]"><Link to={`/policy/${d.id}`} className="font-medium text-ink hover:text-accent">{d.name}</Link><div className="mt-0.5 text-[11.5px] text-ink-4">{[d.levelLabel, d.docType, d.docNo, d.date].filter(Boolean).join(" · ")}</div></div> },
+              { key: "n", label: "文件", render: (d) => <div className="min-w-[260px]"><Link to={`/policy/${d.id}`} className="font-medium text-ink hover:text-accent">{d.name}</Link><div className="mt-0.5 text-ui-caption-md text-ink-4">{[d.levelLabel, d.docType, d.docNo, d.date].filter(Boolean).join(" · ")}</div></div> },
               { key: "ai", label: "AI", render: (d) => <Badge tone={d.aiRelevance === "core" ? "accent" : d.aiRelevance === "partial" ? "info" : "muted"}>{AI_RELEVANCE[d.aiRelevance]}</Badge> },
               { key: "t", label: "目标 / AI 条款", align: "right", render: (d) => <span className="num">{d.targets} / {d.aiClauses}</span> },
               { key: "l", label: "资料", align: "right", render: (d) => <span className="num">{d.links}</span> },
@@ -114,9 +115,9 @@ export default function PolicyAdmin() {
             rows={data.imports}
             rowKey={(r) => r.id}
             columns={[
-              { key: "u", label: "网址", render: (r) => <a href={r.url} target="_blank" rel="noopener noreferrer" className="break-all font-mono text-[11.5px] text-ink-3 hover:text-accent">{r.url}</a> },
+              { key: "u", label: "网址", render: (r) => <a href={r.url} target="_blank" rel="noopener noreferrer" className="break-all font-mono text-ui-caption-md text-ink-3 hover:text-accent">{r.url}</a> },
               { key: "s", label: "结果", render: (r) => <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge> },
-              { key: "d", label: "文件 / 原因", render: (r) => (r.docId ? <Link to={`/policy/${r.docId}`} className="text-[12.5px] text-ink-2 hover:text-accent">{r.docName ?? `#${r.docId}`}</Link> : <span className="text-[12px] text-ink-3">{r.error ?? "—"}</span>) },
+              { key: "d", label: "文件 / 原因", render: (r) => (r.docId ? <Link to={`/policy/${r.docId}`} className="text-ui-caption-lg text-ink-2 hover:text-accent">{r.docName ?? `#${r.docId}`}</Link> : <span className="text-ui-caption text-ink-3">{r.error ?? "—"}</span>) },
               { key: "a", label: "", align: "right", render: (r) => (r.status === "failed" ? <Button size="sm" busy={pending === `retry-${r.id}`} onClick={() => run("POST", `/api/admin/policy/imports/${r.id}/retry`, {}, { label: `retry-${r.id}`, success: "已重新排队" })}>重试</Button> : null) },
             ]}
           />

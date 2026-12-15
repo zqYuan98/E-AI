@@ -3,7 +3,7 @@
 import type { ServerModule } from "@aihot/backend/modules";
 import { actorOf } from "@aihot/backend/admin/auth";
 import { adminHandler } from "../../apps/api/src/routes/admin-auth.ts";
-import { channelsAdmin, channelView, isChannelKey, resetChannel, saveChannel } from "./backend/settings.ts";
+import { readerLists, channelsAdmin, channelView, isChannelKey, resetChannel, saveChannel } from "./backend/settings.ts";
 
 const keyOf = (req: { params: unknown }) => {
   const key = (req.params as { key: string }).key;
@@ -14,6 +14,7 @@ const bodyOf = (req: { body: unknown }) => (req.body && typeof req.body === "obj
 
 export const channels: ServerModule = {
   name: "channels",
+  readerLists,
   http: (app) => {
     app.get("/api/site/channels/:key", async (req, reply) => {
       reply.header("cache-control", "public, max-age=60, s-maxage=60");

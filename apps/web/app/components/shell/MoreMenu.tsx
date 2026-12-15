@@ -1,3 +1,4 @@
+import { ACCESS } from "../../lib/access";
 import { useEffect, useId, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Presence } from "../ui/Presence";
@@ -36,7 +37,7 @@ export function MoreMenu({ anchor }: { anchor: () => HTMLElement | null }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const live = useHydrated();
-  const Account = webModules().find((m) => m.account)?.account;
+  const Account = !ACCESS && webModules().find((m) => m.account)?.account;
   const controls = () => [...(panelRef.current?.querySelectorAll<HTMLElement>("button, select, a[href]") ?? [])];
   const intoPanel = (e: KeyEvent) => {
     if (!open || e.key !== "Tab" || e.shiftKey) return;
@@ -129,9 +130,9 @@ export function MoreMenu({ anchor }: { anchor: () => HTMLElement | null }) {
             <Row label={t("外观", "Appearance")}>
               <ThemeSwitch compact className="w-24 touch:w-[138px]" />
             </Row>
-            <Row label={t("字体", "Font")}>
+            {!ACCESS && <Row label={t("字体", "Font")}>
               <FontSelect />
-            </Row>
+            </Row>}
             {ENGLISH && (
               <Row label={t("语言", "Language")}>
                 <LanguageSwitch compact className="w-[124px]" />

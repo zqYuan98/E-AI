@@ -104,12 +104,9 @@ export async function updateGroup(id: number, input: unknown, reason: string, ac
   await audit(actor, "opportunities.push_group.update", `opportunities:push_group:${id}`, reason || null, view(before), view(row!));
 }
 
-/** 删掉群和它的推送记录。 */
+/** 删除群配置和凭据。历史推送不含凭据，保留已发信息表的链接。 */
 export async function deleteGroup(id: number, reason: string, actor: string): Promise<void> {
   const before = await loadGroup(id);
-  await sql.begin(async (tx) => {
-    await tx`DELETE FROM opp_pushes WHERE key LIKE ${`g${id}:%`}`;
-    await tx`DELETE FROM opp_push_groups WHERE id = ${id}`;
-  });
+  await sql`DELETE FROM opp_push_groups WHERE id = ${id}`;
   await audit(actor, "opportunities.push_group.delete", `opportunities:push_group:${id}`, reason || null, view(before), null);
 }

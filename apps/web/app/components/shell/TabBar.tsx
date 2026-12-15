@@ -1,3 +1,4 @@
+import { useHiddenPaths } from "../../lib/access";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useLocation, useRevalidator } from "react-router";
 import { IntentLink } from "../ui/IntentLink";
@@ -28,7 +29,7 @@ export function TabBar({ changelogVersion }: { changelogVersion: string | null }
   const restored = useSyncExternalStore(subscribe, () => rememberedTab(key), serverTab);
   const locale = useLocale();
   const t = useT();
-  const items = tabs(locale);
+  const items = tabs(locale, useHiddenPaths());
   const requested = screen.tab ?? restored ?? last.current ?? screen.home;
   const active = requested && !items.some((t) => t.key === requested) ? "featured" : requested;
   useLayoutEffect(() => {

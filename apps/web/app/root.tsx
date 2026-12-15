@@ -1,7 +1,7 @@
 import {
   isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData, useLocation, useNavigation, useRevalidator, useRouteError, useRouteLoaderData, type ShouldRevalidateFunction,
 } from "react-router";
-import { pageTarget, pageGuard } from "@aihot/contracts/access";
+import { pageGuard } from "@aihot/contracts/access";
 import { ACCESS } from "./lib/access";
 import { requireAccess } from "./lib/access.server";
 import { adminGet } from "./lib/admin.server";
@@ -23,7 +23,7 @@ import { BackToTop, NavigationProgress, refreshAsked } from "./components/shell/
 import { EnglishHint } from "./components/shell/EnglishHint";
 import { buttonClass } from "./components/ui/Controls";
 import { rememberPage, APPEARANCE_BOOT_SCRIPT, THEME_COLOR, useAppearanceSync } from "./lib/local-state";
-import { documentRead } from "./lib/api.server";
+import { documentRead, loadOr404, pagePathname } from "./lib/api.server";
 import { useHydrated, useHydratedFlag } from "./lib/hydration";
 import { titled } from "./lib/seo";
 import { webModules } from "./site-modules";
@@ -43,11 +43,18 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     const headers = m.root?.documentHeaders?.(request);
     if (headers) context.set(documentRead, { ...context.get(documentRead), ...headers });
   }
-  const path = pageTarget(new URL(request.url).pathname)?.path ?? "/";
+  const path = pagePathname(request);
   const login = ACCESS && (pageGuard(ACCESS, path) === "open" || /^\/admin\/login\/?$/i.test(path));
-  const principal = ACCESS && !login ? await requireAccess(request) : null;
-  const adminSession = ACCESS && !login && /^\/admin(?:\/|$)/i.test(path) ? await adminGet<AdminMe>(request, "/api/admin/me") : null;
-  return { principal, adminSession, changelogVersion: latestVersion, release: process.env.AIHOT_RELEASE ?? null };
+  const admin = /^\/admin(?:\/|$)/i.test(path);
+  const [principal, hiddenPaths] = await Promise.all([
+    ACCESS && !login ? requireAccess(request) : null,
+    ACCESS && !login && !admin
+      ? loadOr404<string[]>("/api/access/navigation", { request, signal: AbortSignal.any([request.signal, AbortSignal.timeout(1500)]) })
+          .then((paths) => Array.isArray(paths) ? paths : []).catch(() => [])
+      : [],
+  ]);
+  const adminSession = principal && admin ? await adminGet<AdminMe>(request, "/api/admin/me") : null;
+  return { principal, hiddenPaths, adminSession, changelogVersion: latestVersion, release: process.env.AIHOT_RELEASE ?? null };
 }
 
 export const shouldRevalidate: ShouldRevalidateFunction = () => !!ACCESS;
@@ -76,7 +83,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </>}
         <Meta />
         <Links />
-        <link rel="alternate" type="application/rss+xml" title={t(`${SITE.name} — 精选`, `${SITE.name} — Top Picks`)} href={feedPath("/feed.xml", locale)} />
+        {!ACCESS && <link rel="alternate" type="application/rss+xml" title={t(`${SITE.name} — 精选`, `${SITE.name} — Top Picks`)} href={feedPath("/feed.xml", locale)} />}
       </head>
       <body>
         {children}

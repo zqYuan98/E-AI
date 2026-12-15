@@ -24,14 +24,14 @@ export const MAYBE_HINT = "关键词命中或模型拿不准，请人工看一�
 export function VerdictTag({ verdict }: { verdict: Verdict }) {
   return (
     <span title={verdict === "maybe" ? MAYBE_HINT : undefined}
-      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${VERDICT_TONES[verdict] ?? "bg-bg-sunk text-ink-3"}`}>
+      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-ui-caption-md font-semibold ${VERDICT_TONES[verdict] ?? "bg-bg-sunk text-ink-3"}`}>
       {VERDICT_LABELS[verdict]}
     </span>
   );
 }
 
 export function ExpiredTag() {
-  return <span className="inline-flex shrink-0 items-center rounded-full bg-bg-sunk px-2 py-0.5 text-[11.5px] text-ink-4">已截止</span>;
+  return <span className="inline-flex shrink-0 items-center rounded-full bg-bg-sunk px-2 py-0.5 text-ui-caption-md text-ink-4">已截止</span>;
 }
 
 /** 限价（项目没写时看公告预算）和几个时间：没有的不写。 */
@@ -72,7 +72,7 @@ export function MatchTag({ match }: { match: MatchSummary | null }) {
     ? "我司资料里找不到能对上的，也没有明确不满足的，需人工核实"
     : `${match.company ? `建议投标主体 ${match.company}` : "各公司结果相同"}：${counts(match)}。系统初判，以商务核实为准`;
   return (
-    <span title={title} className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${LEVEL_TONES[match.level]}`}>
+    <span title={title} className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-ui-caption-md font-semibold ${LEVEL_TONES[match.level]}`}>
       {match.level === "unknown" ? "资料不足" : `匹配度 ${MATCH_LEVEL_LABELS[match.level]}`}{match.company && ` · ${shortCompany(match.company)}`}
     </span>
   );
@@ -81,7 +81,7 @@ export function MatchTag({ match }: { match: MatchSummary | null }) {
 /** 详情里：每家公司（投标主体）对这个项目的满足情况，建议的排第一。 */
 export function EntityList({ match }: { match: MatchSummary }) {
   return (
-    <ul className="mt-1 space-y-0.5 text-[12.5px] text-ink-3">
+    <ul className="mt-1 space-y-0.5 text-ui-caption-lg text-ink-3">
       {match.entities.map((e, k) => (
         <li key={e.company} className={k === 0 ? "font-medium text-ink-2" : ""}>
           {k === 0 && match.company ? "建议 " : ""}{e.company}：{counts(e) || "—"}
@@ -103,17 +103,23 @@ const GROUPS: RequirementGroup[] = ["qualification", "performance", "personnel"]
 /** 一类要求没写时的说法：公告说详见招标文件的照说，否则“未写明”。 */
 
 /**
- * 资质、业绩、人员三行，每行都在（没写的写“公告未写明”或“见采购文件（需下载）”），商务一眼看清。compact 用在列表卡片和表格里：每行最多两行字；
+ * 列表中合并没有披露的要求，避免重复空行。
  * 完整的用在详情里：每条一行，带对比说明和出处。
  */
 export function Requirements({ o, compact = false }: { o: Pick<OpportunityCard, "requirements" | "requirementsInDocuments">; compact?: boolean }) {
+  if (!o.requirements.length) return (
+    <p className="text-ui-label leading-relaxed text-ink-3">
+      {o.requirementsInDocuments ? "资质、业绩和人员要求见采购文件" : "公告未列明资质、业绩和人员要求，请核对采购文件"}
+    </p>
+  );
   return (
-    <dl className={compact ? "grid gap-1 text-[12.5px]" : "space-y-2.5 text-[13.5px]"}>
+    <dl className={compact ? "grid gap-1 text-ui-caption-lg" : "space-y-2.5 text-ui-label-lg"}>
       {GROUPS.map((g) => {
         const rs = o.requirements.filter((r) => r.group === g);
+        if (compact && !rs.length) return null;
         return (
           <div key={g} className={compact ? "flex min-w-0 gap-2" : ""}>
-            <dt className={compact ? "shrink-0 text-ink-4" : "text-[13px] font-semibold text-ink"}>{REQUIREMENT_GROUP_LABELS[g]}{compact ? "" : "要求"}</dt>
+            <dt className={compact ? "shrink-0 text-ink-4" : "text-ui-label font-semibold text-ink"}>{REQUIREMENT_GROUP_LABELS[g]}{compact ? "" : "要求"}</dt>
             {rs.length === 0 ? (
               <dd className={`text-ink-4 ${compact ? "" : "mt-0.5"}`}>{missingRequirement(o.requirementsInDocuments)}</dd>
             ) : compact ? (
@@ -127,7 +133,7 @@ export function Requirements({ o, compact = false }: { o: Pick<OpportunityCard, 
                     <li key={k} className="whitespace-pre-line break-words">
                       <StatusMark r={r} />{r.text}
                       {(r.note || r.from === "notice") && (
-                        <span className="block text-[12px] text-ink-4">{[r.note, r.from === "notice" ? "出自公告正文的通用要求" : ""].filter(Boolean).join(" · ")}</span>
+                        <span className="block text-ui-caption text-ink-4">{[r.note, r.from === "notice" ? "出自公告正文的通用要求" : ""].filter(Boolean).join(" · ")}</span>
                       )}
                     </li>
                   ))}

@@ -21,6 +21,8 @@ export function prefreshRequest(url: string, signal: AbortSignal) {
 }
 
 /** Reports a bot document read on SSR cache hits using the same module hooks as root.tsx. */
+export const reportsDocumentReads = webModules().some((m) => m.root?.documentHeaders);
+
 export function reportDocumentRead(pathname: string, userAgent: string | undefined, statusCode: number): void {
   if (!userAgent) return;
   const synthetic = { url: `http://web.local${pathname}`, headers: { get: (name: string) => name.toLowerCase() === "user-agent" ? userAgent : null } } as Request;

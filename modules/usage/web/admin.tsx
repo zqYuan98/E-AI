@@ -1,6 +1,7 @@
 // 后台“访问统计”：最近一段时间每天的访问次数和人数、按天看每个成员访问了哪些页面、热门页面、成员活跃度，明细可导出。
 // 只统计成员；管理员自己的访问不计入。个人明细只保留 180 天，更早的只剩每天的总量。
-import { Form, Link, useLoaderData, type LoaderFunctionArgs } from "react-router";
+import { Form, useLoaderData, type LoaderFunctionArgs } from "react-router";
+import { Link } from "@aihot/web/lib/link";
 import { addDays, beijingTime } from "@aihot/contracts/time";
 import { adminGet } from "@aihot/web/lib/admin.server";
 import { AdminPage, Badge, Card, DataTable, FilterChips, Stat, Time, type Column } from "@aihot/web/features/admin/ui";
@@ -44,7 +45,7 @@ function TrendBars({ trend }: { trend: UsageDay[] }) {
           return <rect key={d.day} x={i * step} y={H - h} width={bar} height={h} rx={1} className="fill-accent/70"><title>{`${d.day}：${d.views} 次，${d.visitors} 人`}</title></rect>;
         })}
       </svg>
-      <figcaption className="num mt-1.5 flex justify-between text-[11.5px] text-ink-4">
+      <figcaption className="num mt-1.5 flex justify-between text-ui-caption-md text-ink-4">
         {shown.map((d) => <span key={d.day}>{d.day.slice(5)}</span>)}
         <span>最高 {top} 次/天</span>
       </figcaption>
@@ -81,11 +82,11 @@ export default function UsageAdmin() {
   ];
   const timelineColumns: Column<UsageEntry>[] = [
     { key: "at", label: "时间", render: (e) => <span className="num">{beijingTime(e.at)}</span> },
-    { key: "page", label: "页面", render: (e) => <div className="min-w-0"><div className="truncate">{e.title || e.path}</div><div className="truncate text-[11.5px] text-ink-4">{e.path}</div></div> },
+    { key: "page", label: "页面", render: (e) => <div className="min-w-0"><div className="truncate">{e.title || e.path}</div><div className="truncate text-ui-caption-md text-ink-4">{e.path}</div></div> },
     { key: "device", label: "设备", render: (e) => DEVICE[e.device] },
   ];
   const pageColumns: Column<UsagePage>[] = [
-    { key: "page", label: "页面", render: (p) => <div className="min-w-0"><div className="truncate">{p.title || p.path}</div><div className="truncate text-[11.5px] text-ink-4">{p.path}</div></div> },
+    { key: "page", label: "页面", render: (p) => <div className="min-w-0"><div className="truncate">{p.title || p.path}</div><div className="truncate text-ui-caption-md text-ink-4">{p.path}</div></div> },
     { key: "views", label: "访问次数", align: "right", render: (p) => <span className="num">{p.views}</span> },
     { key: "visitors", label: "人数", align: "right", render: (p) => <span className="num">{p.visitors}</span> },
   ];
@@ -119,16 +120,16 @@ export default function UsageAdmin() {
         </Card>
 
         <Card title="按天看谁访问了什么">
-          <Form method="get" className="mb-3 flex flex-wrap items-center gap-2 px-3 text-[12.5px] text-ink-3">
+          <Form method="get" className="mb-3 flex flex-wrap items-center gap-2 px-3 text-ui-caption-lg text-ink-3">
             {range !== 30 && <input type="hidden" name="range" value={range} />}
             <label htmlFor="usage-day">日期</label>
-            <input id="usage-day" type="date" name="day" defaultValue={day} max={today} className="h-9 rounded-full border border-line-strong bg-surface px-3 text-[12.5px] text-ink-2" />
+            <input id="usage-day" type="date" name="day" defaultValue={day} max={today} className="h-9 rounded-full border border-line-strong bg-surface px-3 text-ui-caption-lg text-ink-2" />
             <button type="submit" className={`${buttonClass("secondary")} whitespace-nowrap`}>查看</button>
           </Form>
           <DataTable rows={report.dayMembers} columns={dayColumns} rowKey={(m) => m.memberId} empty={`${day} 没有成员访问`} />
           {memberId !== null && (
             <div className="mt-4 border-t border-line pt-4">
-              <div className="mb-2 flex items-center justify-between text-[13px] text-ink-2">
+              <div className="mb-2 flex items-center justify-between text-ui-label text-ink-2">
                 <span>{picked?.name ?? `成员 ${memberId}`} 在 {day} 的访问</span>
                 <Link className="text-ink-3 hover:text-ink" to={href({ member: null })} preventScrollReset>收起</Link>
               </div>
@@ -137,7 +138,7 @@ export default function UsageAdmin() {
           )}
         </Card>
 
-        <Card title="热门页面" right={<span className="text-[12px] text-ink-4">近 {Math.min(range, RAW_DAYS)} 天，前 20</span>}>
+        <Card title="热门页面" right={<span className="text-ui-caption text-ink-4">近 {Math.min(range, RAW_DAYS)} 天，前 20</span>}>
           <DataTable rows={report.topPages} columns={pageColumns} rowKey={(p) => p.path} dense empty="还没有访问记录" />
         </Card>
         <Card title="成员活跃度">

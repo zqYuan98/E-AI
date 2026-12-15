@@ -106,7 +106,7 @@ export default function NewSource() {
             </div>
           </div>
           {kindAsked && (
-            <div className="mt-4 flex flex-wrap items-center gap-2 rounded-card bg-amber/10 px-4 py-2.5 text-[13px] text-ink-2 ring-1 ring-amber/25">
+            <div className="mt-4 flex flex-wrap items-center gap-2 rounded-card bg-amber/10 px-4 py-2.5 text-ui-label text-ink-2 ring-1 ring-amber/25">
               <span className="mr-auto">采集配置改过了。换成「{KIND_LABEL[kindAsked] ?? kindAsked}」时，要用它的模板替换配置吗？替换后改过的内容不保留。</span>
               <Button size="sm" tone="danger" onClick={() => switchKind(kindAsked)}>换成模板</Button>
               <Button size="sm" onClick={() => switchKind(kindAsked, true)}>只改类型</Button>

@@ -75,6 +75,14 @@ test("可投标：只列公开的、没截止的，截止早的在前；已截�
   assert.equal(all.hiddenPast, 0);
 });
 
+test("没有可投标公告时自动选中有内容的分类，按该分类继续搜索", async () => {
+  const later = new Date(now.getTime() + 30 * DAY);
+  const auto = await listTenders({}, later);
+  assert.equal(auto.view, "result");
+  const result = await listTenders({ view: auto.view, q: T, region: "甘肃" }, later);
+  assert.ok(result.rows.some((r) => r.title.includes("近电预警")));
+});
+
 test("结果、地区（重点省份一起选）和关键词", async () => {
   const results = await listTenders({ q: T, view: "result" });
   assert.deepEqual(results.rows.map((r) => r.id), [award]);
@@ -129,8 +137,14 @@ test("已截止的另列一页：没截止的占满一页时，展开后照样�
   await sql`INSERT INTO tender_facts (article_id, revision, version, basis, stage, region, deadline_at, facts)
     VALUES (${`${key}-201`}, 1, 999, 'fixed', 'tender', NULL, ${new Date(at.getTime() - DAY)}, ${sql.json({ stage: "tender", ...deadline(-1), signup: null, amount: null, purchaser: null, agent: null, winner: null, projectNo: null, region: null } as never)})`;
   const closed = await listTenders({ q: key });
-  assert.equal(closed.rows.length, 200);
+  assert.ok(closed.pages > 1);
   assert.equal(closed.hiddenPast, 1);
+  const ids = new Set(closed.rows.map((r) => r.id));
+  for (let page = 2; page <= closed.pages; page++) {
+    for (const row of (await listTenders({ q: key, page: String(page) })).rows) ids.add(row.id);
+  }
+  assert.equal(ids.size, 200);
+  assert.ok(!ids.has(`${key}-201`));
   const shown = await listTenders({ q: key, past: "1" });
   assert.ok(shown.rows.some((r) => r.id === `${key}-201`), "展开后看得到那一条已截止的");
 });

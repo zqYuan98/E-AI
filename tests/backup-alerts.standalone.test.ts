@@ -20,16 +20,19 @@ async function findings(options: { summary?: object; lastOk?: string | null; las
     "@aihot/site": { ALERTS: { quietMinutes: 60 }, EDITION_TIMES: { daily: "08:00" } },
     "../audit.ts": { audit: unexpected },
     "../db.ts": { sql },
-    "../notify/agent.ts": { agentHandoffs: async () => [], closeAgentWake: unexpected, wakeAgent: unexpected },
+    "../notify/agent.ts": { agentConfigured: () => false, agentTransportFindings: async () => [], flushAgentEvents: unexpected, handoffs: async () => [], wakeAgent: unexpected, wakeDigest: unexpected },
+    "../lib/alerts.ts": { duration: (ms: number) => `${ms / 3600000}h`, formatAlert: unexpected, formatRecovery: unexpected, formatReturn: unexpected },
+    "../events/hot.ts": { currentSignals: async () => [] },
+    "../publication/scope.ts": { evidenceCondition: () => "", listedCondition: () => "", selectedCondition: () => "" },
     "../notify/feishu.ts": { duration: (ms: number) => `${ms / 3600000}h`, sendAlert: unexpected, formatAlert: unexpected, formatRecovery: unexpected },
     "../editorial/models.ts": { stepsOnService: unexpected },
-    "./backup.ts": { backupConfigured: unexpected },
+    "./backup.ts": { backupConfigured: unexpected, lastBackup: async () => (await sql`SELECT value FROM settings WHERE key = 'backup.last'`)[0] },
     // Collection and model calls read as off, as in the environment of these tests.
-    "./switches.ts": { collectionOn: async () => false, runSwitches: async () => ({ collect: false, models: false }) },
+    "./switches.ts": { collectionOn: async () => false, modelCallsOn: async () => false, runSwitches: async () => ({ collect: false, models: false }) },
     "./grouping.ts": { GROUPING_WARN_AFTER_MS: 600000, waitingSelectedNews: unexpected },
     "../media/upstream.ts": { upstreamFindings: async () => [] },
     "../modules.ts": { remoteBackupDenied: () => true, serverModules: () => [] },
-    "../providers/receipts.ts": { awaitingRelease: () => "", providerAccessRefused: () => false },
+    "../providers/receipts.ts": { ACCESS_RETRIES_EXHAUSTED: "exhausted", ACCESS_RETRY_INTERRUPTED: "interrupted", settleInterruptedAccessRetries: async () => 0, awaitingRelease: () => "", providerAccessRefused: () => false },
     "../sources/health.ts": { SOURCE_PROBLEMS: [], sourceHealth: unexpected },
   });
   return (await alerts.collectFindings(Date.parse(options.now ?? "2026-11-02T04:01:00Z"))).filter(finding => finding.key.startsWith("backup."));

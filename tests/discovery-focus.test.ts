@@ -57,7 +57,7 @@ async function report(name: string, r: Report) {
   await sql`INSERT INTO publications (article_id,source_id,title,summary,url,timeline_at,discovered_at,sort_at,selected,eligible,indexable,
       visibility,visible_after,channel,category,body_mode,tags,seo_indexed_at)
     VALUES (${article},${src},${r.title ?? "公开报道"},${r.summary ?? "一段转述原文的摘要。"},${`https://example.org/${article}`},${r.at},${r.at},${r.at},${r.selected ?? true},true,
-      ${r.indexable ?? true},${r.visibility ?? "public"},${r.at},${r.channel ?? "news"},'ai-models',${r.bodyMode ?? (r.body === undefined && !r.article ? "summary" : "full")},
+      ${r.indexable ?? true},${r.visibility ?? "public"},${r.at},${r.channel ?? "news"},'models',${r.bodyMode ?? (r.body === undefined && !r.article ? "summary" : "full")},
       ${r.tags ?? []},${r.manual ? r.at : null})`;
   return article;
 }
@@ -94,7 +94,7 @@ before(async () => {
     }
   }
   // A topic of three pages, all of it older than the news window.
-  for (let n = 0; n < 45; n++) await report(`topic-${n}`, { at: ago(240 + n), body: long, tags: ["entity:minimax"] });
+  for (let n = 0; n < 45; n++) await report(`topic-${n}`, { at: ago(240 + n), body: long, tags: ["entity:huawei"] });
   Object.assign(ids, {
     long: await report("long", { at: ago(1), body: long }),
     enLong: await report("en-long", { at: ago(1), body: longEn, language: "en", title: "英文原文标题" }),
@@ -151,11 +151,11 @@ async function file(name: string) {
 
 test("neither the sitemap nor notifications list a topic's archive pages", async () => {
   const topics = urls(await file("topics"));
-  assert.ok(topics.includes("/topics/minimax"));
-  assert.ok(!topics.some((path) => path.startsWith("/topics/minimax/page/")), "archive pages are reached from the topic page");
+  assert.ok(topics.includes("/topics/huawei"));
+  assert.ok(!topics.some((path) => path.startsWith("/topics/huawei/page/")), "archive pages are reached from the topic page");
   const inventory = (await loadDiscoveryEntries(new Date())).map((e) => e.loc);
-  assert.ok(inventory.includes("/topics/minimax"));
-  assert.ok(!inventory.some((path) => path.startsWith("/topics/minimax/page/")), "archive pages are noindex: no engine is asked to fetch them");
+  assert.ok(inventory.includes("/topics/huawei"));
+  assert.ok(!inventory.some((path) => path.startsWith("/topics/huawei/page/")), "archive pages are noindex: no engine is asked to fetch them");
 });
 
 test("a page whose own text is a summary's worth is kept from Google only, and from the sitemap", async () => {
@@ -267,7 +267,7 @@ test("notification inventory omits article lastmod while cited reports carry acc
   assert.ok(urls(reportsXml).includes("/daily/2099-01-02"));
   const reportMod = lastmod(reportsXml, "/daily/2099-01-02");
   assert.ok(reportMod && Date.parse(reportMod) >= ago(1).getTime(), "reports.xml advances lastmod when a cited item is withdrawn or updated");
-  assert.equal(lastmod(await file("topics"), "/topics/minimax"), undefined, "topics.xml omits unreliable per-topic lastmod");
+  assert.equal(lastmod(await file("topics"), "/topics/huawei"), undefined, "topics.xml omits unreliable per-topic lastmod");
 });
 
 test("the news section is served even when nothing is new", async (t) => {

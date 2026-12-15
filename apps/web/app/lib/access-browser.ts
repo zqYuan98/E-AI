@@ -95,7 +95,11 @@ function boot({ identity, login, session }: { identity: Identity | null; login: 
     };
     channel.postMessage({ from: thisDocument });
   } catch { /* visibility/pageshow still work */ }
-  window.addEventListener("storage", event => { if (event.key === "aihot:access-epoch") recheckCovered(); });
+  // This function runs inline before module boot, including on a restored document.
+  const isLocalStorageEvent = (event: StorageEvent) => {
+    try { return event.storageArea === window.localStorage; } catch { return false; }
+  };
+  window.addEventListener("storage", event => { if (event.key === "aihot:access-epoch" && isLocalStorageEvent(event)) recheckCovered(); });
   try { localStorage.setItem("aihot:access-epoch", `${Date.now()}:${Math.random()}`); } catch { /* optional */ }
   for (const kind of ["localStorage", "sessionStorage"] as const) {
     try {

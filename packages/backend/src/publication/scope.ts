@@ -4,6 +4,7 @@
 // rule in SQL, and grouping takes the composite rule from here too. What a publication holds is
 // derived once, at publish time, by publish.ts and rules.ts.
 import { SELECTION } from "@aihot/industry/selection";
+import { serverModules } from "../modules.ts";
 import { sql } from "../db.ts";
 import { independentSelectedSources } from './rules.ts';
 
@@ -105,4 +106,13 @@ export function evidenceCondition() {
  */
 export function ownFactEvidenceCondition() {
   return sql`EXISTS (SELECT 1 FROM fact_articles fa WHERE fa.fact_id = p.fact_id AND fa.article_id = p.article_id AND ${evidenceCondition()})`;
+}
+
+/** One round trip for all installed lists. Filters on the current page never hide an entry. */
+export async function emptyReaderPaths(now = new Date()): Promise<string[]> {
+  const checks = serverModules().flatMap((m) => Object.entries(m.readerLists?.(now) ?? {}))
+    .map(([path, list]) => sql`SELECT ${path}::text AS path WHERE NOT EXISTS (${list})`);
+  if (!checks.length) return [];
+  const rows = await sql<{ path: string }[]>`${checks.reduce((a, b) => sql`${a} UNION ALL ${b}`)}`;
+  return rows.map((row) => row.path);
 }

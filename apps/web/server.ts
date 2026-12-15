@@ -56,8 +56,9 @@ const routes = Object.fromEntries(Object.entries(build.routes).map(([id, route])
 const publicAssets = new Set<string>(JSON.parse(await readFile(path.join(CLIENT_DIR, ASSET_LIST), "utf8")));
 publicAssets.add(build.assets.url);
 const render = createRequestHandler({ ...build, routes, ...(ACCESS ? { allowedActionOrigins: [new URL(process.env.SITE_URL || "http://localhost:3000").host] } : {}) }, "production");
-const { reportDocumentRead, prefreshRequest, flushDocumentReads, proxyToApi } = build.entry.module as typeof build.entry.module & {
+export const { reportsDocumentReads, reportDocumentRead, prefreshRequest, flushDocumentReads, proxyToApi } = build.entry.module as typeof build.entry.module & {
   proxyToApi: typeof import("./app/lib/api-proxy.server.ts").proxyToApi;
+  reportsDocumentReads: boolean;
   reportDocumentRead(pathname: string, userAgent: string | undefined, status: number): void;
   prefreshRequest(url: string, signal: AbortSignal): Request;
   flushDocumentReads(): Promise<void>;

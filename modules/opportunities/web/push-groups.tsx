@@ -29,7 +29,7 @@ const toggle = <T,>(list: T[], value: T, on: boolean) => (on ? [...list, value] 
 
 function Check({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
   return (
-    <label className="inline-flex items-center gap-1.5 text-[13px] text-ink-2">
+    <label className="inline-flex items-center gap-1.5 text-ui-label text-ink-2">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       {children}
     </label>
@@ -92,14 +92,14 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
               render: (g) => (
                 <div className="min-w-[140px]">
                   <div className="font-medium text-ink">{g.name}</div>
-                  <div className="mt-0.5 font-mono text-[11.5px] text-ink-4">{g.webhookHint}</div>
+                  <div className="mt-0.5 font-mono text-ui-caption-md text-ink-4">{g.webhookHint}</div>
                 </div>
               ),
             },
             {
               key: "s", label: "推什么",
               render: (g) => (
-                <div className="min-w-[220px] text-[12.5px] leading-relaxed text-ink-2">
+                <div className="min-w-[220px] text-ui-caption-lg leading-relaxed text-ink-2">
                   <div>{scope(g, platforms)}</div>
                   <div className="text-ink-4">每天 08:30、17:30 推盲投信息表</div>
                 </div>
@@ -108,13 +108,13 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
             {
               key: "m", label: "提醒人",
               render: (g) => g.mentions.length
-                ? <span className="text-[12.5px] text-ink-2" title={g.mentions.map((m) => `${m.name}：${m.lines.length ? m.lines.join("、") : "全部方向"}`).join("\n")}>{g.mentions.map((m) => m.name).join("、")}</span>
-                : <span className="text-[12px] text-ink-4">不 @ 人</span>,
+                ? <span className="text-ui-caption-lg text-ink-2" title={g.mentions.map((m) => `${m.name}：${m.lines.length ? m.lines.join("、") : "全部方向"}`).join("\n")}>{g.mentions.map((m) => m.name).join("、")}</span>
+                : <span className="text-ui-caption text-ink-4">不 @ 人</span>,
             },
             {
               key: "st", label: "状态",
               render: (g) => (
-                <div className="flex flex-col items-start gap-1 text-[12px] text-ink-3">
+                <div className="flex flex-col items-start gap-1 text-ui-caption text-ink-3">
                   <Badge tone={g.enabled ? "ok" : "muted"}>{g.enabled ? "启用" : "停用"}</Badge>
                   <span>已推 {g.sent} 期{g.lastSentAt && <>，最近 <Time at={g.lastSentAt} /></>}</span>
                   {g.problems > 0 && <Badge tone="bad" title={g.lastError}>7 天内 {g.problems} 期没推成</Badge>}
@@ -129,8 +129,8 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
                     onClick={() => run("POST", `/api/admin/opportunities/groups/${g.id}/test`, undefined, { label: `test-${g.id}`, success: "测试消息已发出，请到钉钉群里看", revalidate: false })}>
                     测试
                   </Button>
-                  <Button size="sm" onClick={() => edit(g)}>编辑</Button>
-                  <Button size="sm" onClick={() => setAction({ kind: "delete", group: g })}>删除</Button>
+                  <Button size="sm" disabled={!!draft} onClick={() => edit(g)}>编辑</Button>
+                  <Button size="sm" tone="danger" disabled={!!draft} onClick={() => setAction({ kind: "delete", group: g })}>删除</Button>
                 </div>
               ),
             },
@@ -142,16 +142,16 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
 
       {draft && (
         <div className="grid gap-3 border-t border-line p-4">
-          <div className="text-[14px] font-medium text-ink">{draft.id === null ? "添加推送群" : `编辑：${draft.input.name}`}</div>
+          <div className="text-ui-body-sm font-medium text-ink">{draft.id === null ? "添加推送群" : `编辑：${draft.input.name}`}</div>
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="群名" hint="只在后台显示，例如“商务部投标群”">
               <Input value={draft.input.name} maxLength={30} onChange={(e) => set({ name: e.target.value })} />
             </Field>
             <Field label="Webhook" hint={draft.id === null ? "机器人的 Webhook 地址" : "不改就留空"}>
-              <Input value={draft.input.webhook} placeholder="https://oapi.dingtalk.com/robot/send?access_token=…" onChange={(e) => set({ webhook: e.target.value })} className="font-mono text-[12px]" />
+              <Input value={draft.input.webhook} placeholder="https://oapi.dingtalk.com/robot/send?access_token=…" onChange={(e) => set({ webhook: e.target.value })} className="font-mono text-ui-caption" />
             </Field>
             <Field label="加签密钥" hint={draft.id === null ? "SEC 开头的那串" : "不改就留空"}>
-              <Input type="password" autoComplete="off" value={draft.input.secret} onChange={(e) => set({ secret: e.target.value })} className="font-mono text-[12px]" />
+              <Input type="password" autoComplete="off" value={draft.input.secret} onChange={(e) => set({ secret: e.target.value })} className="font-mono text-ui-caption" />
             </Field>
           </div>
           <Field label="业务方向" hint="只推这些方向的项目；都不选就是全部方向">
@@ -173,10 +173,10 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
           <Field label="提醒人" hint="每行一人：“姓名 手机号：方向、方向”。信息表里有他关注方向的新项目时 @ 他；不写方向就是有新项目就 @。手机号要是他钉钉绑定的，人要在这个群里">
             <Textarea rows={Math.max(3, draft.mentionsText.split("\n").length + 1)} value={draft.mentionsText}
               placeholder={`张三 13800000000：${lines.slice(0, 2).join("、")}\n李四 13900000000`}
-              onChange={(e) => setDraft({ ...draft, mentionsText: e.target.value })} className="font-mono text-[12.5px]" />
+              onChange={(e) => setDraft({ ...draft, mentionsText: e.target.value })} className="font-mono text-ui-caption-lg" />
           </Field>
-          <p className="text-[12.5px] text-ink-3">新加或重新启用的群，只列从那时起发现的公告，之前的不补发。</p>
-          {error && <p role="alert" className="text-[13px] text-hot">{error}</p>}
+          <p className="text-ui-caption-lg text-ink-3">新加或重新启用的群，只列从那时起发现的公告，之前的不补发。</p>
+          {error && <p role="alert" className="text-ui-label text-hot">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button onClick={() => { setDraft(null); setError(null); }}>取消</Button>
             <Button tone="primary" onClick={save}>保存</Button>
@@ -185,9 +185,11 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
       )}
 
       <ReasonDialog
+        danger={action?.kind === "delete"}
+        confirmLabel={action?.kind === "delete" ? "删除群配置" : "保存"}
         open={action !== null}
         title={action?.kind === "save" ? (action.id === null ? `添加推送群：${action.input.name}` : `保存推送群：${action.input.name}`) : action ? `删除推送群：${action.group.name}` : ""}
-        description={action?.kind === "delete" ? "这个群不再收到推送，它的推送记录一起删掉。写一句原因，会记进审计日志。" : "写一句原因，会记进审计日志。"}
+        description={action?.kind === "delete" ? "删除后将停止推送，群配置无法恢复。已发的信息表仍可查看。只想暂停时，请编辑并关闭推送。" : "写一句原因，会记进审计日志。"}
         busy={pending === "push-group"}
         onClose={() => setAction(null)}
         onSubmit={async (reason) => {

@@ -480,7 +480,7 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
         <Field label="并入的目标事件编号" hint="在目标事件任一内容的诊断页里可以看到 #编号">
           <Input inputMode="numeric" value={mergeInto} onChange={(e) => { setMergeInto(e.target.value); setMergeError(null); }} placeholder="例如 1234" />
         </Field>
-        {mergeError && <p role="alert" className="text-[13px] text-hot">{mergeError}</p>}
+        {mergeError && <p role="alert" className="text-ui-label text-hot">{mergeError}</p>}
       </ReasonDialog>
     </AdminPage>
   );

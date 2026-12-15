@@ -1,3 +1,5 @@
+import { describe } from "node:test";
+import { ACCESS } from "../apps/web/app/lib/access.ts";
 // What an article and an event page show readers and search engines about where else to go, written before
 // the change from the ways it can go wrong:
 // - an article a daily carries does not link to that daily, on wide screens or on phones, names its date
@@ -36,6 +38,8 @@ const story = (publicId: string, firstReportAt: string | null): StoryDetail => (
 const stories = [story("links-this-year", recent), story("links-last-year", "2025-12-30T17:00:00.000Z"), story("links-undated", null)];
 
 let web: WebServer;
+// Anonymous page fixtures run with the public build in apps/web/tests/check-isolated.ts.
+describe("public pages", { skip: ACCESS ? "runs in the public fixture" : false }, () => {
 before(async () => {
   web = await startWebServer(fakeApi((url) => {
     if (url.pathname === "/api/site/pool") {
@@ -135,4 +139,6 @@ test("an event page says when it was first reported, by the Beijing day and its 
   }
   const undated = await page("/story/links-undated");
   assert.ok(!undated("h1").closest("header").text().includes("首报"));
+});
+
 });
