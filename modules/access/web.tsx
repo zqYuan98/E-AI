@@ -25,10 +25,14 @@ function Account({ place }: { place: AccountPlace }) {
     } catch { setError("网络异常，未能退出，请重试。"); setBusy(false); }
   }
   const member = principal.kind === "member";
+  const desk = principal.role === "business" ? "商务工作台" : principal.role === "editor" ? "资料工作台" : null;
+  const prominent = "press inline-flex min-h-9 items-center rounded-control bg-accent-soft px-2.5 font-semibold text-accent hover:bg-accent/15";
   const actions = (
     <>
       {/* The admin is another sign-in: a new document there checks the admin's session from the start. */}
-      {member ? <Link to="/account" className="hover:text-ink">修改密码</Link> : <Link to="/admin" reloadDocument className="hover:text-ink">进入后台</Link>}
+      {desk && <Link to="/workspace" className={prominent}>{desk}</Link>}
+      {(!member || principal.adminSession) && <Link to="/admin" reloadDocument className={prominent}>进入后台</Link>}
+      {member && <Link to="/account" className="hover:text-ink">修改密码</Link>}
       <button type="button" disabled={busy} onClick={logout} className="hover:text-ink disabled:opacity-50">{busy ? "正在退出…" : "退出登录"}</button>
     </>
   );
@@ -47,11 +51,11 @@ function Account({ place }: { place: AccountPlace }) {
   return (
     <section aria-label="当前成员" className="card mb-5 wide:hidden px-4 py-3.5 text-ui-body-sm text-ink-3">
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-[4rem]">
           <div className="truncate text-ui-body-lg font-semibold text-ink">{principal.name}</div>
           <div className="mt-0.5 text-ui-caption-lg text-ink-4">{member ? "成员账号" : "管理员"}</div>
         </div>
-        <div className="flex shrink-0 items-center gap-4">{actions}</div>
+        <div className="flex flex-wrap items-center justify-end gap-3">{actions}</div>
       </div>
       {alert}
     </section>

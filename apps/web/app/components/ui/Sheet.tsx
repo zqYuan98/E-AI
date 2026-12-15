@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { Presence } from "./Presence";
 import { IconCheck, IconClose } from "../icons";
 import { useModal } from "./modal";
-import { MOTION } from "../../lib/motion";
+import { MOTION, reducedMotion } from "../../lib/motion";
 import { useT } from "../../lib/i18n";
 
 const CLOSE_DISTANCE = 110;
@@ -58,13 +58,15 @@ export function Sheet({ open, onClose, title, children, label, centered = false 
     // A centred dialog (from sm) stays where it is: only the bottom sheet is pulled down.
     const fixed = () => centered && matchMedia("(min-width: 641px)").matches;
     // The page behind clears as the panel goes down.
+    let panelHeight = 1;
     const dim = (moved: number) => {
-      if (shade) shade.style.opacity = String(Math.max(0, 1 - moved / Math.max(1, el.offsetHeight)));
+      if (shade) shade.style.opacity = String(Math.max(0, 1 - moved / panelHeight));
     };
     let drag: { y0: number; y: number; t: number; v: number } | null = null;
     const begin = (y: number) => {
       // Picked up mid-flight (still riding in, or springing back), it is held where it is and follows from there.
-      const rest = el.parentElement!.getBoundingClientRect().bottom - el.offsetHeight;
+      panelHeight = Math.max(1, el.offsetHeight);
+      const rest = el.parentElement!.getBoundingClientRect().bottom - panelHeight;
       const at = Math.max(0, el.getBoundingClientRect().top - rest);
       drag = { y0: y - at, y, t: performance.now(), v: 0 };
       el.style.transition = "none";
@@ -90,7 +92,14 @@ export function Sheet({ open, onClose, title, children, label, centered = false 
       // Let go: it carries on down and away from where the finger left it, at about the finger's speed (the drawer
       // curve starts at about twice its average), or springs back up into place.
       if (shade) shade.style.transition = "";
-      if (!cancelled && (moved > CLOSE_DISTANCE || (fast && moved > 12))) {
+      const dismiss = !cancelled && (moved > CLOSE_DISTANCE || (fast && moved > 12));
+      if (reducedMotion()) {
+        el.style.transition = el.style.translate = "";
+        if (shade) shade.style.opacity = "";
+        if (dismiss) close.current();
+        return;
+      }
+      if (dismiss) {
         const rest = Math.max(0, el.offsetHeight - moved);
         const ms = speed > 0 ? Math.min(MOTION.leaveTravel, Math.max(MOTION.leave, (2 * rest) / speed)) : MOTION.leaveTravel;
         const away = `${Math.round(ms)}ms ${MOTION.easeDrawer}`;
@@ -105,7 +114,10 @@ export function Sheet({ open, onClose, title, children, label, centered = false 
         // A short way back: it settles at the speed of a part of the page, not of a whole sheet riding in.
         el.style.transition = `translate ${MOTION.move}ms ${MOTION.easeOut}`;
         el.style.translate = "";
-        el.addEventListener("transitionend", () => { el.style.transition = ""; }, { once: true });
+        const returning = el.style.transition;
+        el.addEventListener("transitionend", () => {
+          if (!drag && el.style.transition === returning) el.style.transition = "";
+        }, { once: true });
         if (shade) shade.style.opacity = "";
       }
     };

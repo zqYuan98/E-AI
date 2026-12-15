@@ -8,7 +8,7 @@ import { useAdminAction } from "@aihot/web/features/admin/action";
 import { toast } from "@aihot/web/features/admin/toast";
 import { AdminPage, Card, Badge, ReasonDialog } from "@aihot/web/features/admin/ui";
 import { buttonClass } from "@aihot/web/components/ui/Controls";
-import type { Member } from "../types";
+import { roles, type Member } from "../types";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   return adminGet<{ rows: Member[] }>(request, "/api/admin/access/members");
@@ -36,6 +36,7 @@ export default function Members() {
   const [reset, setReset] = useState<Member | null>(null);
   const [error, setError] = useState("");
   const [visible, setVisible] = useState(false);
+  const [change, setChange] = useState<{ member: Member; role: Member["role"] } | null>(null);
   const [toggle, setToggle] = useState<Member | null>(null);
   const formCard = useRef<HTMLDivElement>(null);
   const passwordInput = () => formCard.current?.querySelector<HTMLInputElement>('input[name="password"]') ?? null;
@@ -76,13 +77,19 @@ export default function Members() {
       toast("没能复制，请手动选中密码复制", "error");
     }
   }
-  return <AdminPage title="成员管理" subtitle="成员可阅读内部资料，不能进入后台；成员在侧栏底部（手机在“我的”页）修改自己的密码。停用或重置密码会立即撤销已有会话，停用的成员可以恢复。">
+  return <AdminPage title="成员管理" subtitle="普通成员可阅读和收藏。商务维护可编辑投标条件，资料编辑可提交政策和研报。角色即时生效，均无后台管理权限。">
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <Card title="已授权成员">
         {!rows.length && <p className="py-8 text-center text-ui-label text-ink-4">还没有成员，在右侧（手机在下方）创建第一个账号。</p>}
         <ul className="divide-y divide-line">{rows.map(member => <li key={member.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
           <div className="min-w-0"><div className="flex items-center gap-2"><span className="break-words text-ui-body-sm font-medium text-ink">{member.name}</span><Badge tone={member.disabled ? "muted" : "ok"}>{member.disabled ? "已停用" : "可用"}</Badge></div><p className="mt-1 break-all text-ui-caption text-ink-4">{member.username}</p></div>
-          <div className="flex gap-2"><button disabled={busy} onClick={() => startReset(member)} className={buttonClass("secondary")}>重置密码</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select aria-label={member.name + " 的角色"} value={member.role} disabled={busy || member.disabled}
+              className="rounded-control border border-line bg-surface px-2 py-2 text-ui-label text-ink"
+              onChange={e => setChange({ member, role: e.target.value as Member["role"] })}>
+              {Object.entries(roles).map(([k,name]) => <option key={k} value={k}>{name}</option>)}
+            </select>
+            <button disabled={busy} onClick={() => startReset(member)} className={buttonClass("secondary")}>重置密码</button>
             <button disabled={busy} className={buttonClass("secondary")} onClick={() => setToggle(member)}>{member.disabled ? "恢复" : "停用"}</button></div>
         </li>)}</ul>
       </Card>
@@ -103,6 +110,10 @@ export default function Members() {
         </Card>
       </div>
     </div>
+    <ReasonDialog open={!!change} requireReason={false} title={change ? "将「" + change.member.name + "」改为" + roles[change.role] + "？" : ""}
+      description={change?.role === "business" ? "可以修改全公司的投标匹配条件。" : change?.role === "editor" ? "可以向全体成员发布研报和提交政策原文。" : "立即收回工作台的编辑权限。"}
+      confirmLabel="确认变更" busy={busy} onClose={() => setChange(null)}
+      onSubmit={async () => (await run("POST", "/api/admin/access/members/" + change!.member.id + "/role", { role: change!.role }, { success: "角色已更新" })) !== null} />
     <ReasonDialog
       open={!!toggle}
       requireReason={false}

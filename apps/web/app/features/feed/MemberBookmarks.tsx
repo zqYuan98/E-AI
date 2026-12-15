@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AccessPrincipal } from "@aihot/contracts/access";
 import { useT } from "../../lib/i18n";
+import { Presence } from "../../components/ui/Presence";
 import { IconBookmark } from "../../components/icons";
 
 interface Bookmarks {
@@ -62,7 +63,7 @@ export function MemberBookmarks({ principal, children }: { principal: AccessPrin
         body: JSON.stringify({ key, saved }),
       });
       if (!res.ok) {
-        setNotice(res.status === 404 ? t("这条内容暂时无法收藏", "This item is unavailable.") : t("收藏未更新，请稍后重试", "Could not update Saved. Try again later."));
+        setNotice(res.status === 401 ? t("登录已过期，请重新登录", "Sign in again to save.") : res.status === 404 ? t("这条内容暂时无法收藏", "This item is unavailable.") : t("收藏未更新，请稍后重试", "Could not update Saved. Try again later."));
         return false;
       }
       setKeys((current) => {
@@ -85,9 +86,9 @@ export function MemberBookmarks({ principal, children }: { principal: AccessPrin
   return (
     <Context.Provider value={{ keys, pending, toggle }}>
       {children}
-      {notice && <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center lg:bottom-8">
-        <span className="rounded-full bg-ink px-4 py-2 text-ui-label text-bg shadow-[var(--shadow-pop)]">{notice}</span>
-      </div>}
+      <Presence show={!!notice} motion="float"><div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center lg:bottom-8">
+        <span key={notice} className="anim-swap-in rounded-full bg-ink px-4 py-2 text-ui-label text-bg shadow-[var(--shadow-pop)]">{notice}</span>
+      </div></Presence>
     </Context.Provider>
   );
 }
@@ -126,7 +127,7 @@ export function MemberStar({ target, initial, label, className = "" }: StarProps
     <button type="button" aria-pressed={star.on} title={action} aria-label={label ? `${action} · ${label}` : action}
       disabled={star.pending} aria-busy={star.pending} onClick={star.toggle}
       className={`${className} inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-bg-sunk press disabled:opacity-40 ${star.on ? "text-accent" : "text-ink-3"}`}>
-      <IconBookmark size={18} filled={star.on} />
+      <span key={star.pulse} className={star.pulse && star.on ? "anim-bump" : ""}><IconBookmark size={18} filled={star.on} /></span>
     </button>
   );
 }

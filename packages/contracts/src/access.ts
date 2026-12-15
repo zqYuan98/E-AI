@@ -23,6 +23,7 @@ export interface MemberBookmark {
   target: BookmarkTarget | null;
 }
 
+export type MemberRole = "reader" | "business" | "editor";
 export type AccessKind = "admin" | "member";
 
 /**
@@ -33,6 +34,8 @@ export type AccessKind = "admin" | "member";
 export interface AccessPrincipal {
   readonly id: `${AccessKind}:${number}`;
   readonly kind: AccessKind;
+  readonly role?: MemberRole;
+  readonly adminSession?: boolean;
   /** What the pages call them. */
   readonly name: string;
   /** Their session's token: every state change sends it as x-csrf-token. */

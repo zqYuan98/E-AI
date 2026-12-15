@@ -377,6 +377,9 @@ export async function readWebList(source: SourceRow, opts: { force?: boolean } =
   else if (mode === "markdown_changelog") out = fromMarkdownChangelog(text, base, source);
   else if (mode === "intercom_changelog") out = fromIntercomChangelog(text, base, source);
   else out = fromHtml(text, base, source, document);
+  if (!out.length && mode === "html" && /<title[^>]*>\s*(?:频繁访问|访问过于频繁|请求过于频繁|Too Many Requests)/i.test(text)) {
+    throw new FetchError("来源提示访问过于频繁，已延后采集");
+  }
   if (out.length === 0) throw new FetchError(`no items matched (${mode})`);
   return { candidates: out, validator, notModified: false };
 }

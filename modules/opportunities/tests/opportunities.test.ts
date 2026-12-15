@@ -484,9 +484,12 @@ test("qualifications sync from 宜搭; each project is matched per company and t
   assert.equal((await sql`SELECT 1 FROM opp_company_quals`).length, 4);
   assert.ok(!yidaCalls.some((c) => c.includes("save") || c.includes("update")), "only reads 宜搭");
 
-  const save = (body: Record<string, unknown>) => app.inject({ method: "POST", url: "/api/admin/opportunities/company", headers, payload: body });
+  const current = (await app.inject({ url: "/api/admin/opportunities", headers })).json().company;
+  const save = (body: Record<string, unknown>) => app.inject({ method: "POST", url: "/api/admin/opportunities/company", headers, payload: { version: current.version, ...body } });
   assert.equal((await save({ personnel: ["高级工程师 5 人"], performance: [], other: [] })).statusCode, 400, "every line names its company");
   assert.equal((await save({ personnel: ["博创：高级工程师 5 人"], performance: [], other: [], reason: "测试" })).statusCode, 200);
+
+  assert.equal((await save({ personnel: [], performance: [], other: [], reason: "过期的页面" })).statusCode, 409);
 
   const matchPrompts = () => prompts.filter((p) => p.includes("【我司资质】"));
   for (let k = 0; k < 6; k++) await processCycle();
@@ -573,7 +576,9 @@ test("site and admin APIs: members read the list and details, only admins change
   assert.equal(admin.statusCode, 200);
   assert.equal(admin.json().status.pushEnabled, true);
   assert.equal(admin.json().status.fetcherConfigured, true);
-  assert.deepEqual(admin.json().company, { personnel: ["博创：高级工程师 5 人"], performance: [], other: [] });
+  const { version, ...profile } = admin.json().company;
+  assert.ok(version);
+  assert.deepEqual(profile, { personnel: ["博创：高级工程师 5 人"], performance: [], other: [] });
   assert.deepEqual(admin.json().qualifications.rows.map((q: { name: string }) => q.name).sort(),
     ["CMMI3级", "电子与智能化工程专业承包一级", "电子与智能化工程专业承包一级", "高新技术企业"].sort());
   assert.equal(admin.json().qualifications.configured, true);

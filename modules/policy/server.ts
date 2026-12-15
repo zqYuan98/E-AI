@@ -21,6 +21,14 @@ export const policy: ServerModule = {
   name: "policy",
   tables: { policy_docs: "core", policy_links: "core", policy_imports: "core" },
   readerLists, bookmarks,
+  desk: {
+    role: "editor",
+    async save(b, actor) {
+      const urls = typeof b.urls === "string" ? b.urls.trim().split(/\s+/) : [];
+      if (urls.length > 20) throw Object.assign(new Error("每次最多提交 20 条链接。"), { statusCode: 400 });
+      return importUrls({ urls }, actor);
+    },
+  },
   models: { policy: { label: "政策规划抽取（是否政策规划文件、文号日期、目标指标、重点任务、AI 条款）", env: "POLICY_MODEL", purposes: ["policy_extract"] } },
   schedules: [
     { name: "policy.extract", cron: "7,22,37,52 * * * *", run: extractPending, missed: "skip" },

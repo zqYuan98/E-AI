@@ -124,9 +124,9 @@
   /* Motion curves (the section "Motion" below says which change takes which): */
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring: cubic-bezier(0.28, 1.16, 0.52, 1);
   /* Bare `transition`, `transition-colors` and the like move on the site's curve, at feedback speed. */
-  --default-transition-duration: 150ms;
+  --default-transition-duration: 130ms;
   --default-transition-timing-function: var(--ease-out-quart);
 
   /* Breakpoints: phones ≤ 640, the mobile shell up to 699, desktop pages above (an unfolded Android
@@ -164,11 +164,11 @@
   --english-hint-h: 44px;
   --english-hint-cover: 0px;
   /* Motion lengths (lib/motion.ts holds the same numbers for scripts; tests/architecture.test.ts compares). */
-  --dur-feedback: 150ms;
-  --dur-move: 240ms;
-  --dur-travel: 400ms;
-  --dur-leave: 160ms;
-  --dur-leave-travel: 280ms;
+  --dur-feedback: 130ms;
+  --dur-move: 210ms;
+  --dur-travel: 340ms;
+  --dur-leave: 140ms;
+  --dur-leave-travel: 235ms;
   /* A line traced in as a chart first shows. */
   --dur-draw: 900ms;
   /* A wait whose end is not known: the page-load line creeps on until the page has come. */
@@ -333,8 +333,8 @@
   }
   /* Links and buttons change colour at feedback speed even where no transition is written (a class that names
      its own transition replaces this). */
-  :where(a, button, summary) {
-    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
+  :where(a, button, summary, input, select, textarea, [role="switch"], [role="tab"]) {
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity;
     transition-duration: var(--dur-feedback);
     transition-timing-function: var(--ease-out-quart);
   }
@@ -434,7 +434,7 @@
   transition-duration: var(--dur-feedback);
   transition-timing-function: var(--ease-out-quart);
   &:active:not(:disabled) {
-    scale: 0.97;
+    scale: 0.98;
   }
 }
 /* A mark that turns as the thing it opens or sorts does (a chevron, a "+"), in step with Collapse and .disclosure. */
@@ -557,8 +557,8 @@
 }
 
 /* One-off marks of a change: a swapped icon, a count or star that took the press, a confirmation, a line drawn. */
-@keyframes aihot-swap-in { from { opacity: 0; scale: 0.7; } }
-@keyframes aihot-bump { from { scale: 0.7; } }
+@keyframes aihot-swap-in { from { opacity: 0.45; translate: 0 2px; } }
+@keyframes aihot-bump { from { scale: 0.84; } }
 @keyframes aihot-pop-in { from { opacity: 0; scale: 0.6; } }
 @keyframes aihot-reveal { from { clip-path: inset(-12px 100% -12px -12px); } to { clip-path: inset(-12px -12px -12px -12px); } }
 @keyframes aihot-fade-in { from { opacity: 0; } }
@@ -616,12 +616,33 @@ details.disclosure[data-closing="1"] > summary .while-closed {
   }
 }
 @keyframes aihot-page-in-right { from { transform: translateX(100%); } }
-/* The page left behind dims a little as it drifts under the new one, and brightens as it comes back. */
-@keyframes aihot-page-out-left { to { transform: translateX(-28%); filter: brightness(0.94); } }
+/* Only the page under the new one moves a shorter distance. */
+@keyframes aihot-page-out-left { to { transform: translateX(-20%); } }
 @keyframes aihot-page-out-right { to { transform: translateX(100%); } }
-@keyframes aihot-page-in-left { from { transform: translateX(-28%); filter: brightness(0.94); } }
+@keyframes aihot-page-in-left { from { transform: translateX(-20%); } }
 
+@media (prefers-reduced-motion: no-preference) {
+  /* Native disclosures without the scripted .disclosure helper. */
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    details:not(.disclosure)::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      transition: block-size var(--dur-leave) var(--ease-out-quart), opacity var(--dur-leave) var(--ease-out-quart), content-visibility var(--dur-leave) allow-discrete;
+    }
+    details:not(.disclosure)[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+      transition-duration: var(--dur-move);
+    }
+  }
+  :where(p, div)[role="alert"]:not(:empty) { animation: aihot-swap-in var(--dur-feedback) var(--ease-out-quart); }
+  :where(button, a)[aria-busy="true"] { cursor: progress; }
+  :where(button:not(.press):enabled, summary):active { opacity: 0.76; }
+}
 @media (prefers-reduced-motion: reduce) {
+  .press:active:not(:disabled), .card-hover:hover { scale: none; translate: none; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

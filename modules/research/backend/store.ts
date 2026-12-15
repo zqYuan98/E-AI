@@ -1,5 +1,6 @@
 // 研报库的存取：批量导入（后台粘贴 JSON 或单篇填写）、站内列表与详情、后台的隐藏和删除。每次改动写审计记录。
 // 只存元数据、摘要和带原话的要点；摘录有长度上限，不存全文和 PDF。
+import { browsedCondition } from "@aihot/backend/publication/scope";
 import { bookmarkIds } from "@aihot/backend/modules";
 import type { BookmarkTarget } from "@aihot/contracts/access";
 import { z } from "zod";
@@ -25,7 +26,7 @@ export type ResearchImportItem = z.infer<typeof Item>;
 const bad = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
 
 /** 批量导入：每篇单独校验，不合格的记下原因，其余照常保存。 */
-export async function importReports(raw: unknown, actor: string): Promise<{ created: number; updated: number; errors: Array<{ index: number; title: string | null; message: string }> }> {
+export async function importReports(raw: unknown, actor: string, createOnly = false): Promise<{ created: number; updated: number; errors: Array<{ index: number; title: string | null; message: string }> }> {
   const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" && Array.isArray((raw as { reports?: unknown }).reports) ? (raw as { reports: unknown[] }).reports : null;
   if (!list) throw bad("要导入的是一个 JSON 数组，每个元素是一篇研报");
   if (list.length === 0 || list.length > 200) throw bad("每次导入 1–200 篇");
@@ -45,6 +46,7 @@ export async function importReports(raw: unknown, actor: string): Promise<{ crea
     // 研报编号相同、或链接相同，都是同一篇。
     const [existing] = await sql<{ id: number }[]>`
       SELECT id FROM research_reports WHERE url = ${r.url} OR (${r.djId ?? null}::text IS NOT NULL AND dj_id = ${r.djId ?? null}) LIMIT 1`;
+    if (existing && createOnly) throw bad("这篇研报已经收录。需要更正时请联系管理员。");
     if (existing) {
       await sql`UPDATE research_reports SET title = ${r.title}, institution = ${r.institution}, published_on = ${r.date ?? null}, url = ${r.url},
         dj_id = coalesce(${r.djId ?? null}, dj_id), summary = ${r.summary}, points = ${sql.json(r.points as never)}, topics = ${topics}, updated_at = now()
@@ -115,6 +117,7 @@ export async function deleteReport(id: number, reason: string, actor: string) {
   return { id };
 }
 
-export function readerLists() {
-  return { "/research": sql`SELECT 1 FROM research_reports WHERE NOT hidden` };
+export function readerLists(now = new Date()) {
+  return { "/research": sql`SELECT 1 FROM research_reports WHERE NOT hidden
+    UNION ALL SELECT 1 FROM publications p WHERE p.category = 'research' AND ${browsedCondition(now)} LIMIT 1` };
 }

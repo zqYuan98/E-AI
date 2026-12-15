@@ -40,6 +40,9 @@ export interface ResetEvent {
   scope?: string;
   status: string;
   occurredOn?: string;
+  confirmedAt?: string | null;
+  url?: string;
+  schedule?: { label?: string; from?: string; through?: string } | null;
   updatedAt: string;
   presentation?: { audienceZh?: string; status?: string };
 }

@@ -4,14 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** The lengths and curves of app.css ("Motion"), for scripts that animate (tests/architecture.test.ts compares). */
 export const MOTION = {
-  feedback: 150,
-  move: 240,
-  travel: 400,
-  leave: 160,
-  leaveTravel: 280,
+  feedback: 130,
+  move: 210,
+  travel: 340,
+  leave: 140,
+  leaveTravel: 235,
   easeOut: "cubic-bezier(0.25, 1, 0.5, 1)",
   easeDrawer: "cubic-bezier(0.32, 0.72, 0, 1)",
-  easeSpring: "cubic-bezier(0.34, 1.56, 0.64, 1)",
+  easeSpring: "cubic-bezier(0.28, 1.16, 0.52, 1)",
 } as const;
 
 /** The ways Presence.tsx brings something in and takes it away (the `fx-*` classes in app.css). */
@@ -27,7 +27,7 @@ export const LEAVE_MS: Record<PresenceMotion, number> = {
 };
 
 /** A drawing's dots growing in: past their size and back, as the site's confirmations do (--ease-spring). */
-export const easeOutBack = (p: number) => 1 + 2.2 * (p - 1) ** 3 + 1.2 * (p - 1) ** 2;
+export const easeOutBack = (p: number) => 1 + 1.55 * (p - 1) ** 3 + 0.55 * (p - 1) ** 2;
 
 /** Repeatable visual noise: the same source or issue keeps the same drawing. */
 export function seededRandom(seed: number) {

@@ -10,6 +10,7 @@ import { Wordmark } from "@aihot/site/brand/Logo.tsx";
 import { buttonClass } from "../components/ui/Controls";
 
 const ERRORS: Record<string, string> = {
+  origin: "请从本站正式地址打开后台，再输入管理员密码。",
   wrong: "密码不对，再试一次。",
   unset: "还没有设置管理员密码：在 .env 里设置 ADMIN_PASSWORD（至少 12 位），重启后再登录。",
   "too-many": "尝试次数太多，请 15 分钟后再试。",

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
 import type { conditionalFetch } from "@aihot/backend/lib/http-fetch";
+import { catalog, detail, mark, wallet } from "../backend/tools.ts";
+import { nextCycle } from "../catalog.ts";
 import { briefing, bookmarks } from "../backend/read.ts";
 import { syncFeed, syncFrontier } from "../backend/sync.ts";
 import { resetActivity } from "../backend/source.ts";
@@ -79,7 +81,7 @@ test("prices keep conditions and vendor links, observe shared cache lifetime and
   assert.ok(yuanPrice("未知") > yuanPrice("¥900"));
   assert.equal(m.note, "标准上下文");
   assert.equal(m.official, "https://example.org/price");
-  assert.equal((await bookmarks(["model:alpha"]))[0]!.href, "/ai?tab=models&q=Alpha");
+  assert.equal((await bookmarks(["model:alpha"]))[0]!.href, "/models?q=Alpha");
   assert.equal(await syncFeed("models", at(21599), reply(table)), "idle");
   assert.equal(await syncFeed("models", at(21600), reply("", 304)), "unchanged");
   assert.equal(calls.at(-1)?.etag, '"abc"');
@@ -96,4 +98,65 @@ test("only original web links are clickable and a reset retains its audience", (
   const event = { id: "x", title: "额度变化", updatedAt: now.toISOString(), presentation: { audienceZh: "部分账户" } };
   const snapshot = JSON.stringify({ schemaVersion: 1, count: 1, checkedAt: now.toISOString(), events: [event] });
   assert.equal(resetActivity("codex", snapshot).events[0]?.presentation?.audienceZh, "部分账户");
+});
+
+test("the catalog joins independent ranks and benchmarks by model, and never publishes an incomplete board", async () => {
+  const board = `- 更新：2026-12-01
+- 评测：2 项评测
+## 排名（共 1 个模型）
+| 名次 | 模型 | 厂商 | AIHOT 评分 | 上线日期 |
+| 1 | [Alpha](https://aihot.news/leaderboard/a.1) | Example | 67 | 2026-11-25 |`;
+  assert.equal(await syncFeed("overall", now, reply(board)), "updated");
+  assert.equal(await syncFeed("coding", now, reply(board.replace("67", "70"))), "updated");
+  assert.equal(await syncFeed("open", now, reply(board)), "updated");
+  assert.equal(await syncFeed("detail:a.1", now, reply("- 更新：2026-12-01\n| 综合 | 67 | 1 | 2 |")), "updated");
+  assert.equal(await syncFeed("overall", at(2000), reply(board.replace("共 1", "共 2"))), "format");
+  const m = (await catalog()).rows.find(m => m.id === "a.1")!;
+  assert.equal(m.open, true);
+  assert.equal(m.ranks.coding?.score, "70");
+  assert.equal(m.ranks.overall?.score, "67");
+  assert.equal((await detail("a.1"))?.counts["综合"], "2");
+  await sql`UPDATE frontier_feeds SET checked_at = now() - interval '25 hours' WHERE feed = 'overall'`;
+  assert.equal(await detail("a.1"), null);
+});
+
+test("a claim belongs to the current member and cycle, stale undo cannot remove a newer claim", async () => {
+  const content = `- 更新：2026-12-01
+## 每天都能领（1 个）
+### 测试活动
+- 提供方：示例
+- 能领多少：≈¥2.5（限量）
+- 门槛：实名、限产品内使用
+- 怎么领：使用 API 密钥领取
+- 有效期：每天北京时间 8 点重置
+- 核实：2026-12-01
+- 去领：https://example.org/reward`;
+  assert.equal(await syncFeed("tokens", now, reply(content)), "updated");
+  const owner = "member:2", other = "member:3";
+  const [offer] = (await wallet(owner)).rows;
+  assert.equal(offer!.yuan, 2.5);
+  assert.equal(offer!.conditions, "实名、限产品内使用");
+  assert.equal(offer!.api, false);
+  assert.equal(nextCycle(offer!, Date.parse("2026-01-01T23:59:00Z")), Date.parse("2026-01-02T00:00:00Z"));
+  const body = { owner, id: offer!.id, claimed: true };
+  assert.equal(await mark(other, body), null);
+  const result = await mark(owner, body);
+  const previous = result!.claimed[body.id]!;
+  assert.ok(previous);
+  assert.equal((await mark(owner, body))?.claimed[body.id], previous);
+  assert.deepEqual((await wallet(other)).claimed, {});
+  const undo = { ...body, claimed: false, previous };
+  await mark(owner, { ...undo, previous: "2020-01-01T00:00:00Z" });
+  assert.equal((await wallet(owner)).claimed[body.id], previous);
+  assert.deepEqual((await mark(owner, undo))?.claimed, {});
+  assert.equal((await mark(owner, { ...body, restore: previous }))?.claimed[body.id], previous);
+  const edited = content.replace("测试活动", "更新后的标题").replace("1 个", "2 个") + "\n### 无链接活动\n- 提供方：其他";
+  assert.equal(await syncFeed("tokens", at(1900), reply(edited)), "updated");
+  const afterEdit = await wallet(owner);
+  assert.equal(afterEdit.rows.length, 1);
+  assert.equal(afterEdit.claimed[body.id], previous);
+  assert.equal(await syncFeed("tokens", at(3800), reply("", 429, { "cache-control": "no-store" })), "HTTP 429");
+  assert.equal((await wallet(owner)).rows.length, 1);
+  assert.equal(await syncFeed("tokens", at(5700), reply("", 410)), "unavailable");
+  assert.equal(await mark(owner, body), null);
 });

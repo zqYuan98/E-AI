@@ -32,7 +32,7 @@ const SECTIONS: Section[] = [
     title: L("资讯", "News"),
     items: [
       { to: "/", label: L("精选", "Top Picks"), icon: IconBolt, end: true },
-      { to: "/all", label: L(subjectAfter("全部", "动态"), `All ${SITE.subject} News`), icon: IconList },
+      { to: "/all", label: L(ACCESS ? "全部动态" : subjectAfter("全部", "动态"), `All ${SITE.subject} News`), icon: IconList },
       { to: "/hot", label: L("热点榜", "Trending"), icon: IconFlame },
       { to: "/daily", label: L(withSubject("日报"), `${SITE.subject} Daily`), icon: IconDoc, covers: ["/weekly", "/monthly"] },
       { to: "/topics", label: L("主题", "Topics"), icon: IconGrid },
@@ -96,6 +96,15 @@ export function sidebar(locale: Locale, hidden: readonly string[] = []): Section
       const section = sections.find((s) => s.key === sectionKey || (s.title && chinese(s.title) === title));
       if (section) section.items.push(...items);
       else sections.push({ key: sectionKey, title: entry.section, items });
+    }
+  }
+  if (ACCESS) {
+    const saved = sections[0]!.items.find(i => i.to === "/starred");
+    if (saved) {
+      sections[0]!.items = sections[0]!.items.filter(i => i !== saved);
+      const personal = sections.find(s => s.key === "personal");
+      if (personal) personal.items.unshift(saved);
+      else sections.push({ key: "personal", title: L("个人中心", "Personal"), items: [saved] });
     }
   }
   return [...sections, { ...more, items: shown(more.items) }];

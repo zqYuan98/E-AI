@@ -3,8 +3,9 @@
 // with React Router's `viewTransition`; the router then wraps the page change in a view transition, and
 // this marks on <html data-vt> which way it goes for app.css. The browser's own back (a swipe, a button)
 // keeps the browser's animation, and the desktop changes pages at once.
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router";
+import { MOTION, reducedMotion } from "../../lib/motion";
 import { isPhone } from "./screens";
 
 let goingBack = false;
@@ -16,10 +17,19 @@ export function markBack() {
 
 /** In the root: marks the direction of each page change while it is committed, before the transition animates. */
 export function usePageTransition() {
-  const { key } = useLocation();
+  const { key, pathname } = useLocation();
+  const last = useRef(pathname);
   const type = useNavigationType();
   useLayoutEffect(() => {
     document.documentElement.dataset.vt = !isPhone() ? "none" : goingBack ? "back" : type === "POP" ? "none" : "push";
     goingBack = false;
-  }, [key]);
+    const changed = last.current !== pathname;
+    last.current = pathname;
+    // Orient the reader without moving the sidebar or rasterizing a long article.
+    if (!changed || isPhone() || reducedMotion()) return;
+    const title = document.querySelector<HTMLElement>("[data-page-title], main h1, h1");
+    const effect = title?.animate?.([{ opacity: 0.64, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }],
+      { duration: MOTION.feedback, easing: MOTION.easeOut });
+    return () => effect?.cancel();
+  }, [key, pathname]);
 }

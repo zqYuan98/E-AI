@@ -801,6 +801,12 @@ function keepsReleasePace(s: Pick<SourceRow, "tier" | "kind" | "config" | "uses"
     || (s.kind === "x_search" && s.config.publisherRole == null && s.uses.length > 0);
 }
 
+/** Publisher limits take precedence over a module requesting a faster refresh. */
+function publisherFloor(config: SourceRow["config"]) {
+  const n = config._aihot?.minimumIntervalMinutes;
+  return Number.isInteger(n) && n > 0 && n <= 1440 ? Number(n) : 1;
+}
+
 /** Daily: adapt to recent output. Eligible sources slow after 14 silent days and go daily after 30. */
 export async function adaptIntervals(): Promise<{ updated: number }> {
   const rows = await sql<Array<Pick<SourceRow, "id" | "tier" | "participation_mode" | "uses" | "kind" | "config" | "cursor"> & { paid_listing: boolean; per_day: number; dormant_14d: boolean; dormant_30d: boolean }>>`
@@ -836,7 +842,7 @@ export async function adaptIntervals(): Promise<{ updated: number }> {
     // Another use may want the source sooner, never later, and a paid listing still waits its hour.
     const target = canBackOff && r.dormant_30d
       ? DORMANT_30D_MINUTES
-      : Math.max(r.paid_listing ? PAID_LISTING_FLOOR : 1, Math.min(own, usePace(r.uses)));
+      : Math.max(publisherFloor(r.config), r.paid_listing ? PAID_LISTING_FLOOR : 1, Math.min(own, usePace(r.uses)));
     const res = await sql`UPDATE sources SET interval_minutes = ${target},
       next_fetch_at = CASE WHEN ${target} < interval_minutes AND next_fetch_at IS NOT NULL
         THEN LEAST(next_fetch_at, now() + make_interval(mins => ${target})) ELSE next_fetch_at END
@@ -852,11 +858,11 @@ export async function adaptIntervals(): Promise<{ updated: number }> {
  * weighs its output as usual. Kinds read on another trigger (WeChat accounts, outside reports) keep theirs.
  */
 export async function applyUsePace(id: string): Promise<void> {
-  const [s] = await sql<{ uses: string[]; interval_minutes: number; paid_listing: boolean }[]>`
-    SELECT uses, interval_minutes, ${paidListing} AS paid_listing FROM sources WHERE id = ${id} AND kind IN ('rss', 'web_list', 'json_list', 'x_search')`;
+  const [s] = await sql<{ uses: string[]; config: SourceRow["config"]; interval_minutes: number; paid_listing: boolean }[]>`
+    SELECT uses, config, interval_minutes, ${paidListing} AS paid_listing FROM sources WHERE id = ${id} AND kind IN ('rss', 'web_list', 'json_list', 'x_search')`;
   if (!s) return;
   const capped = Math.min(s.interval_minutes, usePace(s.uses));
-  const target = s.paid_listing ? Math.max(PAID_LISTING_FLOOR, capped) : capped;
+  const target = Math.max(publisherFloor(s.config), s.paid_listing ? PAID_LISTING_FLOOR : 1, capped);
   await sql`UPDATE sources SET interval_minutes = ${target}, next_fetch_at = LEAST(coalesce(next_fetch_at, now()), now() + make_interval(mins => ${target}))
     WHERE id = ${id}`;
 }

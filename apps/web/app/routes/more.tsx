@@ -91,7 +91,10 @@ export default function MorePage() {
   const saved = useSavedCount();
   const count = ACCESS ? saved : starred.length;
   const hidden = useHiddenPaths();
-  const links = tools().filter((row) => (row.to !== "/agent" || agentInNav) && !hidden.includes(row.to));
+  const entries = tools().filter((row) => (row.to !== "/agent" || agentInNav) && !hidden.includes(row.to));
+  const modelTools = entries.filter(row => ["/models", "/resets", "/free-tokens"].includes(row.to));
+  const claims = entries.find(row => row.to === "/claims");
+  const links = entries.filter(row => row !== claims && !modelTools.includes(row));
   // Counts become available after hydration for either storage mode.
   const here = useHydrated();
   const Account = webModules().find((m) => m.account)?.account;
@@ -103,6 +106,7 @@ export default function MorePage() {
         <Group>
           {Account && <Account place="me" />}
           <RowLink row={{ to: "/starred", label: L("收藏", "Saved"), icon: <IconBookmark size={20} />, detail: here && count ? <span className="num">{count}</span> : undefined, nofollow: true }} />
+          {claims && <RowLink row={claims} />}
           <li className="flex min-h-[56px] items-center gap-3 px-4 text-ui-body-lg font-medium text-ink">
             <span className="text-ink-3">
               <IconMoon size={20} />
@@ -125,6 +129,9 @@ export default function MorePage() {
             </li>
           )}
         </Group>
+        {modelTools.length > 0 && <Group title={t("模型工具", "Model tools")}>
+          {modelTools.map(r => <RowLink key={r.to} row={r} />)}
+        </Group>}
         {links.length > 0 && <Group title={t("更多内容", "Explore")}>
           {links.map((r) => (
             <RowLink key={r.to} row={r} />

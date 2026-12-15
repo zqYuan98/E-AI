@@ -16,6 +16,7 @@ export const research: ServerModule = {
   name: "research",
   tables: { research_reports: "core" },
   readerLists, bookmarks,
+  desk: { role: "editor", save: (b, actor) => importReports([b.report], actor, true) },
   http: (app) => {
     app.get("/api/site/research", async (req) => {
       const q = req.query as Record<string, string | undefined>;

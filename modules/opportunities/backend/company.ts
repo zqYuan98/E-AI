@@ -2,7 +2,7 @@
 // opportunities.company），每行“公司：内容”。集团下有多家公司可以作为投标主体，比对时按公司分开（match.ts），
 // 不把一家的资质和另一家的业绩拼在一起。都没有时不比。
 import { createHash } from "node:crypto";
-import { audit } from "@aihot/backend/audit";
+import { audit, Conflict } from "@aihot/backend/audit";
 import { sql } from "@aihot/backend/db";
 import { beijingDate } from "@aihot/contracts/time";
 import type { CompanyProfile, CompanyQualification } from "../types.ts";
@@ -36,24 +36,33 @@ export function validateCompany(input: unknown): CompanyProfile {
   return out;
 }
 
-export async function loadCompany(): Promise<CompanyProfile> {
-  const [row] = await sql<{ value: unknown }[]>`SELECT value FROM settings WHERE key = ${KEY}`;
-  if (!row) return EMPTY_COMPANY;
+export async function loadCompany() {
+  const [row] = await sql<{ value: unknown; version: string }[]>`SELECT value, md5(value::text) AS version FROM settings WHERE key = ${KEY}`;
+  if (!row) return { ...EMPTY_COMPANY, version: "new" };
   try {
-    return validateCompany(row.value);
+    return { ...validateCompany(row.value), version: row.version };
   } catch {
-    return EMPTY_COMPANY;
+    return { ...EMPTY_COMPANY, version: row.version };
   }
 }
 
-export async function saveCompany(input: unknown, reason: string, actor: string): Promise<CompanyProfile> {
+export async function saveCompany(input: Record<string, unknown>, reason: string, actor: string) {
   const next = validateCompany(input);
+  const conflict = () => new Conflict("投标条件已被其他人修改。本页改动仍在，请另开页面核对最新内容后再编辑。");
   const before = await loadCompany();
-  await sql`INSERT INTO settings (key, value, updated_by) VALUES (${KEY}, ${sql.json(next as never)}, ${actor})
-    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`;
-  await sql`UPDATE opp_notices SET match_failures = 0 WHERE match_failures > 0`;
-  await audit(actor, "opportunities.company", "opportunities:company", reason || null, before, next);
-  return next;
+  if (before.version !== input.version) throw conflict();
+  return sql.begin(async (tx) => {
+    const value = tx.json(next as never);
+    const [row] = before.version === "new"
+      ? await tx<{ version: string }[]>`INSERT INTO settings (key, value, updated_by) VALUES (${KEY}, ${value}, ${actor})
+          ON CONFLICT (key) DO NOTHING RETURNING md5(value::text) AS version`
+      : await tx<{ version: string }[]>`UPDATE settings SET value = ${value}, updated_by = ${actor}, updated_at = now()
+          WHERE key = ${KEY} AND md5(value::text) = ${before.version} RETURNING md5(value::text) AS version`;
+    if (!row) throw conflict();
+    await tx`UPDATE opp_notices SET match_failures = 0 WHERE match_failures > 0`;
+    await audit(actor, "opportunities.company", "opportunities:company", reason || null, validateCompany(before), next, { db: tx });
+    return { ...next, version: row.version };
+  });
 }
 
 /** 一家公司（投标主体）用来比对的条件。 */

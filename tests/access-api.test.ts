@@ -335,6 +335,47 @@ test("a disabled member can be restored; a member changes their own password and
   assert.equal((await signIn(member.username, fresh)).statusCode, 200);
 });
 
+test("a workbench grant takes effect on the live session, never grants administrator access and can be revoked", async () => {
+  const m = await newMember();
+  const { cookie, principal } = await memberSession(m.username);
+  const headers = { cookie, origin: config.siteUrl, "x-csrf-token": principal.csrf };
+  const url = "/api/access/desk";
+  const assign = (role: string) => app.inject({ method: "POST", url: path + "/" + m.id + "/role", headers: adminHeaders(), payload: { role } });
+  const read = () => app.inject({ url, headers });
+  const write = (tool: string, values: object = {}) => app.inject({ url, method: "POST", headers, payload: { owner: principal.id, tool, ...values } });
+  assert.equal((await read()).statusCode, 403);
+  assert.equal((await assign("admin")).statusCode, 400);
+  assert.equal((await assign("business")).statusCode, 200);
+  assert.ok((await read()).json().tools.opportunities);
+  assert.equal((await write("research")).statusCode, 403);
+  assert.equal((await write("opportunities", { personnel: [] })).statusCode, 400);
+  const original = (await read()).json().tools.opportunities;
+  const first = await write("opportunities", { ...original, personnel: ["示例：工程师"], reason: "更新条件" });
+  assert.equal(first.statusCode, 200);
+  assert.equal((await write("opportunities", { ...original, reason: "旧窗口" })).statusCode, 409);
+  assert.equal((await write("opportunities", { ...original, version: first.json().version, reason: "还原" })).statusCode, 200);
+  assert.equal((await assign("editor")).statusCode, 200);
+  assert.equal((await write("opportunities")).statusCode, 403);
+  assert.equal((await write("research", { owner: "member:999" })).statusCode, 403);
+  assert.equal((await app.inject({ url: "/api/admin/overview", headers })).statusCode, 403);
+  const prefix = "https://example.org/policy/" + tag() + "/";
+  const urls = Array.from({ length: 20 }, (_, i) => prefix + i).join("\n");
+  try {
+    const posted = await Promise.all([write("policy", { urls }), write("policy", { urls })]);
+    assert.deepEqual(posted.map(r => r.json().queued).sort(), [0, 20]);
+    assert.equal((await write("policy", { urls: prefix + "extra" })).statusCode, 400);
+  } finally {
+    await sql`DELETE FROM policy_imports WHERE requested_by = ${principal.id} AND url LIKE ${prefix + "%"}`;
+  }
+  const report = { title: "电力预测", url: "https://example.org/report/" + tag() };
+  assert.equal((await write("research", { report })).json().created, 1);
+  assert.equal((await write("research", { report })).statusCode, 400);
+  assert.equal((await assign("reader")).statusCode, 200);
+  assert.equal((await write("research", { report })).statusCode, 403);
+  assert.equal((await read()).statusCode, 403);
+  assert.equal((await app.inject({ url: "/api/admin/overview", headers: adminHeaders() })).statusCode, 200);
+});
+
 test("successful admin sign-ins never use up the attempt limit; failed ones do", async () => {
   const signInAdmin = (password: string) => app.inject({
     method: "POST", url: "/api/auth/password", remoteAddress: "127.0.0.250",

@@ -2684,7 +2684,7 @@
       "name": "中国政府采购网·检索「电力」安徽",
       "kind": "web_list",
       "config": {
-        "url": "http://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E7%94%B5%E5%8A%9B&start_time=&end_time=&timeType=4&displayZone=&zoneId=34&pppStatus=0&agentName=",
+        "url": "https://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E7%94%B5%E5%8A%9B&start_time=&end_time=&timeType=4&displayZone=&zoneId=34&pppStatus=0&agentName=",
         "parseMode": "html",
         "itemSelector": "ul.vT-srch-result-list-bid > li",
         "linkSelector": "a",
@@ -2695,12 +2695,13 @@
           "https://www.ccgp.gov.cn/cggg/"
         ],
         "_aihot": {
-          "initialBackfillLimit": 20
+          "initialBackfillLimit": 20,
+          "minimumIntervalMinutes": 360
         }
       },
       "tier": "T1",
       "participation_mode": "editorial",
-      "interval_minutes": 120,
+      "interval_minutes": 360,
       "tags": [
         "招标",
         "政府采购",
@@ -2714,7 +2715,7 @@
       "name": "中国政府采购网·检索「电力」甘肃",
       "kind": "web_list",
       "config": {
-        "url": "http://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E7%94%B5%E5%8A%9B&start_time=&end_time=&timeType=4&displayZone=&zoneId=62&pppStatus=0&agentName=",
+        "url": "https://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E7%94%B5%E5%8A%9B&start_time=&end_time=&timeType=4&displayZone=&zoneId=62&pppStatus=0&agentName=",
         "parseMode": "html",
         "itemSelector": "ul.vT-srch-result-list-bid > li",
         "linkSelector": "a",
@@ -2725,12 +2726,13 @@
           "https://www.ccgp.gov.cn/cggg/"
         ],
         "_aihot": {
-          "initialBackfillLimit": 20
+          "initialBackfillLimit": 20,
+          "minimumIntervalMinutes": 360
         }
       },
       "tier": "T1",
       "participation_mode": "editorial",
-      "interval_minutes": 120,
+      "interval_minutes": 360,
       "tags": [
         "招标",
         "政府采购",
@@ -2744,7 +2746,7 @@
       "name": "中国政府采购网·检索「电力」宁夏",
       "kind": "web_list",
       "config": {
-        "url": "http://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E7%94%B5%E5%8A%9B&start_time=&end_time=&timeType=5&displayZone=&zoneId=64&pppStatus=0&agentName=",
+        "url": "https://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E7%94%B5%E5%8A%9B&start_time=&end_time=&timeType=5&displayZone=&zoneId=64&pppStatus=0&agentName=",
         "parseMode": "html",
         "itemSelector": "ul.vT-srch-result-list-bid > li",
         "linkSelector": "a",
@@ -2755,12 +2757,13 @@
           "https://www.ccgp.gov.cn/cggg/"
         ],
         "_aihot": {
-          "initialBackfillLimit": 20
+          "initialBackfillLimit": 20,
+          "minimumIntervalMinutes": 360
         }
       },
       "tier": "T1",
       "participation_mode": "editorial",
-      "interval_minutes": 120,
+      "interval_minutes": 360,
       "tags": [
         "招标",
         "政府采购",
@@ -2774,7 +2777,7 @@
       "name": "中国政府采购网·检索「电力」云南",
       "kind": "web_list",
       "config": {
-        "url": "http://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E7%94%B5%E5%8A%9B&start_time=&end_time=&timeType=4&displayZone=&zoneId=53&pppStatus=0&agentName=",
+        "url": "https://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E7%94%B5%E5%8A%9B&start_time=&end_time=&timeType=4&displayZone=&zoneId=53&pppStatus=0&agentName=",
         "parseMode": "html",
         "itemSelector": "ul.vT-srch-result-list-bid > li",
         "linkSelector": "a",
@@ -2785,12 +2788,13 @@
           "https://www.ccgp.gov.cn/cggg/"
         ],
         "_aihot": {
-          "initialBackfillLimit": 20
+          "initialBackfillLimit": 20,
+          "minimumIntervalMinutes": 360
         }
       },
       "tier": "T1",
       "participation_mode": "editorial",
-      "interval_minutes": 120,
+      "interval_minutes": 360,
       "tags": [
         "招标",
         "政府采购",
@@ -2804,7 +2808,7 @@
       "name": "中国政府采购网·检索「输变电」",
       "kind": "web_list",
       "config": {
-        "url": "http://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E8%BE%93%E5%8F%98%E7%94%B5&start_time=&end_time=&timeType=4&displayZone=&zoneId=&pppStatus=0&agentName=",
+        "url": "https://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E8%BE%93%E5%8F%98%E7%94%B5&start_time=&end_time=&timeType=4&displayZone=&zoneId=&pppStatus=0&agentName=",
         "parseMode": "html",
         "itemSelector": "ul.vT-srch-result-list-bid > li",
         "linkSelector": "a",
@@ -2815,12 +2819,13 @@
           "https://www.ccgp.gov.cn/cggg/"
         ],
         "_aihot": {
-          "initialBackfillLimit": 20
+          "initialBackfillLimit": 20,
+          "minimumIntervalMinutes": 360
         }
       },
       "tier": "T1",
       "participation_mode": "editorial",
-      "interval_minutes": 120,
+      "interval_minutes": 360,
       "tags": [
         "招标",
         "政府采购"
@@ -2833,7 +2838,7 @@
       "name": "中国政府采购网·检索「布控球」",
       "kind": "web_list",
       "config": {
-        "url": "http://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E5%B8%83%E6%8E%A7%E7%90%83&start_time=&end_time=&timeType=4&displayZone=&zoneId=&pppStatus=0&agentName=",
+        "url": "https://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E5%B8%83%E6%8E%A7%E7%90%83&start_time=&end_time=&timeType=4&displayZone=&zoneId=&pppStatus=0&agentName=",
         "parseMode": "html",
         "itemSelector": "ul.vT-srch-result-list-bid > li",
         "linkSelector": "a",
@@ -2844,12 +2849,13 @@
           "https://www.ccgp.gov.cn/cggg/"
         ],
         "_aihot": {
-          "initialBackfillLimit": 20
+          "initialBackfillLimit": 20,
+          "minimumIntervalMinutes": 360
         }
       },
       "tier": "T1",
       "participation_mode": "editorial",
-      "interval_minutes": 120,
+      "interval_minutes": 360,
       "tags": [
         "招标",
         "政府采购",
@@ -2863,7 +2869,7 @@
       "name": "中国政府采购网·检索「智慧工地」",
       "kind": "web_list",
       "config": {
-        "url": "http://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E6%99%BA%E6%85%A7%E5%B7%A5%E5%9C%B0&start_time=&end_time=&timeType=4&displayZone=&zoneId=&pppStatus=0&agentName=",
+        "url": "https://search.ccgp.gov.cn/bxsearch?searchtype=1&page_index=1&bidSort=0&buyerName=&projectId=&pinMu=0&bidType=0&dbselect=bidx&kw=%E6%99%BA%E6%85%A7%E5%B7%A5%E5%9C%B0&start_time=&end_time=&timeType=4&displayZone=&zoneId=&pppStatus=0&agentName=",
         "parseMode": "html",
         "itemSelector": "ul.vT-srch-result-list-bid > li",
         "linkSelector": "a",
@@ -2874,12 +2880,13 @@
           "https://www.ccgp.gov.cn/cggg/"
         ],
         "_aihot": {
-          "initialBackfillLimit": 20
+          "initialBackfillLimit": 20,
+          "minimumIntervalMinutes": 360
         }
       },
       "tier": "T1",
       "participation_mode": "editorial",
-      "interval_minutes": 120,
+      "interval_minutes": 360,
       "tags": [
         "招标",
         "政府采购",
@@ -2942,14 +2949,14 @@
       "name": "云南发改委·项目批复结果",
       "kind": "web_list",
       "config": {
-        "url": "https://yndrc.yn.gov.cn/html/zhengwugongkai/fadingzhudonggongkaineirong/xiangmupifujieguo/",
+        "url": "https://yndrc.yn.gov.cn/zwgk/fdzdgknr/xmpfjg/",
         "parseMode": "html",
-        "itemSelector": "li:has(a[href*='/xiangmupifujieguo_'])",
+        "itemSelector": "li:has(a[href*='/t'])",
         "linkSelector": "a",
         "titleSelector": "a",
         "publishedAtSelector": "span:last-child",
         "allowUrlPrefixes": [
-          "https://yndrc.yn.gov.cn/html/"
+          "https://yndrc.yn.gov.cn/zwgk/fdzdgknr/xmpfjg/"
         ],
         "_aihot": {
           "initialBackfillLimit": 20
@@ -3000,14 +3007,14 @@
       "name": "云南生态环境厅·核与辐射类环评受理公示",
       "kind": "web_list",
       "config": {
-        "url": "https://sthjt.yn.gov.cn/fsgl/jsxmhjyxpj/fslxmslqk/",
+        "url": "https://sthjt.yn.gov.cn/xxgk/fsgl/fsljsxmhjyxpj/fslxmslqk/",
         "parseMode": "html",
-        "itemSelector": "p.ui-box:has(a)",
+        "itemSelector": "li:has(a[href*='/t'])",
         "linkSelector": "a",
         "titleSelector": "a",
         "publishedAtSelector": "span.date",
         "allowUrlPrefixes": [
-          "https://sthjt.yn.gov.cn/fsgl/jsxmhjyxpj/fslxmslqk/"
+          "https://sthjt.yn.gov.cn/xxgk/fsgl/fsljsxmhjyxpj/fslxmslqk/"
         ],
         "ingestNoiseFilter": {
           "requireMatches": [
@@ -3040,14 +3047,14 @@
       "name": "云南生态环境厅·核与辐射类环评拟批准公示",
       "kind": "web_list",
       "config": {
-        "url": "https://sthjt.yn.gov.cn/fsgl/jsxmhjyxpj/fslnpzxmgs/",
+        "url": "https://sthjt.yn.gov.cn/xxgk/fsgl/fsljsxmhjyxpj/fslnpzxmgs/",
         "parseMode": "html",
-        "itemSelector": "p.ui-box:has(a)",
+        "itemSelector": "li:has(a[href*='/t'])",
         "linkSelector": "a",
         "titleSelector": "a",
         "publishedAtSelector": "span.date",
         "allowUrlPrefixes": [
-          "https://sthjt.yn.gov.cn/fsgl/jsxmhjyxpj/fslnpzxmgs/"
+          "https://sthjt.yn.gov.cn/xxgk/fsgl/fsljsxmhjyxpj/fslnpzxmgs/"
         ],
         "ingestNoiseFilter": {
           "requireMatches": [
@@ -3080,14 +3087,14 @@
       "name": "云南生态环境厅·核与辐射类环评批准公告",
       "kind": "web_list",
       "config": {
-        "url": "https://sthjt.yn.gov.cn/fsgl/jsxmhjyxpj/pzxmgs/",
+        "url": "https://sthjt.yn.gov.cn/xxgk/fsgl/fsljsxmhjyxpj/fslpzxmgg/",
         "parseMode": "html",
-        "itemSelector": "p.ui-box:has(a)",
+        "itemSelector": "li:has(a[href*='/t'])",
         "linkSelector": "a",
         "titleSelector": "a",
         "publishedAtSelector": "span.date",
         "allowUrlPrefixes": [
-          "https://sthjt.yn.gov.cn/fsgl/jsxmhjyxpj/pzxmgs/"
+          "https://sthjt.yn.gov.cn/xxgk/fsgl/fsljsxmhjyxpj/fslpzxmgg/"
         ],
         "ingestNoiseFilter": {
           "requireMatches": [

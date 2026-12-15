@@ -12,7 +12,7 @@ import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import { DayList, Pagination } from "@aihot/web/features/feed/DayList";
 import { CHANNELS, categoryLabel, type ChannelDefinition, type ChannelKey, type ChannelQuery, type ChannelView, type Chip as ChipSpec } from "../channels.ts";
 
-interface Loaded { key: ChannelKey; view: ChannelView; query: ChannelQuery; data: PoolResponse }
+interface Loaded { hot: boolean; stories: boolean; key: ChannelKey; view: ChannelView; query: ChannelQuery; data: PoolResponse }
 
 export function meta({ data, location }: { data?: Loaded; location: { pathname: string } }) {
   if (!data) return pageMeta({ locale: "zh", title: "频道", path: location.pathname });
@@ -41,7 +41,7 @@ function Chip({ to, active, children }: { to: string; active: boolean; children:
 }
 
 export default function ChannelPage() {
-  const { key, view, query, data } = useLoaderData() as Loaded;
+  const { key, view, query, data, hot, stories } = useLoaderData() as Loaded;
   const channel: ChannelDefinition = CHANNELS[key];
   const hidden = useHiddenPaths();
   const navigation = useNavigation();
@@ -61,6 +61,10 @@ export default function ChannelPage() {
           <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{view.title}</h1>
           {channel.link && !hidden.includes(channel.link.to) && <Link to={channel.link.to} className="shrink-0 text-ui-label text-accent hover:underline">{channel.link.label} →</Link>}
         </div>
+        {(hot || stories) && <nav aria-label="热点视图" className="mt-2 flex flex-wrap gap-x-5 text-ui-label font-medium text-accent">
+          {hot && <IntentLink className="press inline-flex min-h-11 items-center" to="/hot">热点榜 →</IntentLink>}
+          {stories && <IntentLink className="press inline-flex min-h-11 items-center" to="/stories">事件追踪 →</IntentLink>}
+        </nav>}
         {view.lead && <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">{view.lead}</p>}
       </header>
 

@@ -1,7 +1,10 @@
 import { sql } from "@aihot/backend/db";
 import type { BookmarkTarget } from "@aihot/contracts/access";
 import { originalLink, type Activity, type Briefing, type ModelList, type News } from "../types.ts";
-import { origin, requestPath, terms } from "./source.ts";
+import type { AdminCheck } from "@aihot/contracts/admin";
+import { boards } from "../catalog.ts";
+import { catalog } from "./tools.ts";
+import { origin, products, requestPath, terms } from "./source.ts";
 
 // Never serve a partial bootstrap or leave an unchecked copy online indefinitely.
 const fresh = () => sql`checked_at >= now() - interval '24 hours' AND payload IS NOT NULL`;
@@ -11,16 +14,53 @@ const ready = () => sql`EXISTS (SELECT 1 FROM frontier_feeds WHERE feed = 'news'
 const storyText = () => sql`lower(concat_ws(' ', item->>'title', item->>'summary', item#>>'{source,name}'))`;
 const visible = () => sql`strpos(${storyText()}, 'aihot') = 0`;
 
-export function readerLists() {
-  return { "/ai": sql`SELECT 1 FROM frontier_feeds WHERE ${fresh()} AND
-    ((feed = 'models') OR (feed = 'news' AND payload->>'page' IS NULL AND EXISTS (SELECT 1 FROM frontier_news WHERE ${visible()}))
-      OR jsonb_array_length(coalesce(payload->'events', '[]'::jsonb)) > 0)` };
+export async function adminChecks(): Promise<AdminCheck[]> {
+  if (!await sql`SELECT 1 FROM frontier_feeds LIMIT 1`.then(r => r.length)) {
+    return [{ label: "AI 前沿与模型工具", state: "muted", note: "尚未同步，请检查信源采集开关", link: "/admin/settings" }];
+  }
+  const labels: Record<string, string> = { news: "AI 前沿", models: "模型价格", tokens: "免费额度",
+    ...Object.fromEntries(Object.entries(boards).map(([key, name]) => [key, name + "榜"])),
+    open: "开放权重", domestic: "国产模型", value: "性价比" };
+  for (const [id, name] of Object.entries(products)) {
+    labels[id] = name + " 近期重置";
+    labels["history:" + id] = name + " 重置历史";
+  }
+  const rows = await sql<{ feed: string; fault: string | null; checked: Date | null; updated: Date | null; next: Date; partial: boolean; skipped: number }[]>`
+    SELECT feed, fault, checked_at AS checked, updated_at AS updated, next_at AS next, payload->>'page' IS NOT NULL AS partial, coalesce((payload->>'skipped')::int, 0) AS skipped
+    FROM frontier_feeds ORDER BY feed`;
+  const reasons: Record<string, string> = { format: "数据格式变化", network: "连接失败", storage: "保存失败", "HTTP 429": "暂时限流", "410": "已撤回", "409": "等待重新同步" };
+  const checks = Object.entries(labels).map(([id,label]): AdminCheck => {
+    const row = rows.find(r => r.feed === id);
+    if (!row) return { label, state: "muted", note: "等待首次同步" };
+    const { checked, updated, next, fault, partial, skipped } = row;
+    const age = checked ? (Date.now() - +checked) / 3600000 : Infinity;
+    const note = fault ? (reasons[fault] ?? fault) + (age >= 24 ? "，已隐藏" : "，保留最近数据") :
+      partial ? "首次同步中" : age >= 24 ? "超过 24 小时，已隐藏" : age >= 20 ? "即将过期" : skipped ? `有 ${skipped} 条活动资料不全，已跳过` : "正常";
+    return { label, state: age >= 24 ? "bad" : fault || skipped || age >= 20 ? "warn" : partial ? "muted" : "ok", note,
+      checked: checked?.toISOString(), updated: updated?.toISOString(), next: next.toISOString() };
+  });
+  const details = rows.filter(r => r.feed.startsWith("detail:"));
+  const active = details.filter(r => r.checked && Date.now() - +r.checked < 86400000).length;
+  const faults = details.filter(r => r.fault).length;
+  checks.push({ label: "模型评测明细", state: faults ? "warn" : active ? "ok" : "muted",
+    note: active + " 份可用" + (faults ? "，" + faults + " 份同步异常" : "，每分钟依次核对") });
+  return checks;
 }
 
-export async function briefing(query: { q?: unknown; page?: unknown }): Promise<Briefing> {
+export function readerLists() {
+  return {
+    "/ai": sql`SELECT 1 FROM frontier_news WHERE ${ready()} AND ${visible()} LIMIT 1`,
+    "/models": sql`SELECT 1 FROM frontier_feeds WHERE feed IN ('overall','models') AND ${fresh()}`,
+    "/resets": sql`SELECT 1 FROM frontier_feeds WHERE feed = ANY(${Object.keys(products)}::text[]) AND ${fresh()}`,
+    "/free-tokens": sql`SELECT 1 FROM frontier_feeds WHERE feed = 'tokens' AND ${fresh()}`,
+    "/claims": sql`SELECT 1 FROM frontier_feeds WHERE feed = 'tokens' AND ${fresh()}`,
+  };
+}
+
+export async function briefing(query: { q?: unknown; page?: unknown; newsOnly?: unknown }): Promise<Briefing> {
   const q = typeof query.q === "string" ? query.q.trim().slice(0, 60) : "";
   const feeds = await sql<{ feed: string; checked_at: Date; payload: ModelList | Omit<Activity, "canonical"> }[]>`
-    SELECT feed, checked_at, payload FROM frontier_feeds WHERE ${fresh()} AND payload->>'page' IS NULL ORDER BY feed`;
+    SELECT feed, checked_at, payload FROM frontier_feeds WHERE feed = ANY(${query.newsOnly === "1" ? ["news"] : ["news", "models", ...Object.keys(products)]}::text[]) AND ${fresh()} AND payload->>'page' IS NULL ORDER BY feed`;
   const times: Record<string, string> = {};
   const activity: Activity[] = [];
   let models: ModelList | null = null;
@@ -52,12 +92,11 @@ export async function bookmarks(keys: string[]): Promise<BookmarkTarget[]> {
   }
   const models = new Set(keys.filter(k => k.startsWith("model:")).map(k => k.slice(6)));
   if (models.size) {
-    const [row] = await sql<{ payload: ModelList }[]>`SELECT payload FROM frontier_feeds WHERE feed = 'models' AND ${fresh()}`;
-    for (const m of row?.payload.models ?? []) {
+    for (const m of (await catalog()).rows) {
       if (models.has(m.id)) targets.push({
         key: "model:" + m.id, title: m.name, source: m.vendor,
         summary: `每百万 Token · 输入 ${m.input} · 输出 ${m.output}`,
-        href: `/ai?tab=models&q=${encodeURIComponent(m.name)}`, provenance: { canonical: m.canonical, terms, original: m.official },
+        href: `/models?q=${encodeURIComponent(m.name)}`, provenance: { canonical: m.canonical, terms, original: m.official },
       });
     }
   }

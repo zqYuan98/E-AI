@@ -6,7 +6,7 @@ import { alreadyAutoReleased } from "../providers/receipts.ts";
 export const GROUPING_WARN_AFTER_MS = 10 * 60_000;
 type WaitingNews = Omit<BeforeJson<AdminRuns>["grouping"]["items"][number], "since"> & { since: Date };
 
-export async function waitingSelectedNews(): Promise<WaitingNews[]> {
+export async function waitingSelectedNews(queuesReady = true): Promise<WaitingNews[]> {
   const rows = await sql<Array<Omit<WaitingNews, "recovery"> & { receipt_status: string | null; released: boolean }>>`
     SELECT p.article_id AS "articleId", p.title,
            -- Waiting since it became a candidate, its last revision or an admin's regroup request (requestRegroup's job).
@@ -43,7 +43,7 @@ export async function waitingSelectedNews(): Promise<WaitingNews[]> {
       AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.article_id = a.id)
     ORDER BY since, "articleId"`;
   if (!rows.length) return [];
-  const jobs = await sql<{ id: string; manual: Date | null; running: boolean }[]>`
+  const jobs = !queuesReady ? [] : await sql<{ id: string; manual: Date | null; running: boolean }[]>`
     SELECT data->>'articleId' AS id, max(created_on) FILTER (WHERE singleton_key LIKE 'manual:group:%') AS manual,
            bool_or(state IN ('created', 'retry', 'active')) AS running
     FROM pgboss.job WHERE name IN ('events.group','events.group-signal') AND data->>'articleId' = ANY(${rows.map(r => r.articleId)}::text[])

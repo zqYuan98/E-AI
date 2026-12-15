@@ -14,6 +14,10 @@ const STALE_HEARTBEAT_MS = 3 * 60_000;
 type Runs = BeforeJson<AdminRuns>;
 
 export async function runsOverview(): Promise<Runs> {
+  // The worker creates the queue schema on its first start. Keep diagnostics available before then.
+  const [tables] = await sql<{ ready: boolean }[]>`SELECT to_regclass('pgboss.job') IS NOT NULL
+    AND to_regclass('pgboss.schedule') IS NOT NULL AS ready`;
+  const queuesReady = tables!.ready;
   const [
     heartbeats,
     latest,
@@ -30,7 +34,7 @@ export async function runsOverview(): Promise<Runs> {
     [retrying],
   ] = await Promise.all([
     listHeartbeats(),
-    sql<Runs["jobs"]>`
+    !queuesReady ? [] : sql<Runs["jobs"]>`
       WITH current_jobs AS (
         -- Start with live schedules (in-process worker registry plus legacy pg-boss rows during blue-green deploy),
         -- so each indexed lookup reads one task rather than all history.
@@ -50,10 +54,10 @@ export async function runsOverview(): Promise<Runs> {
         FROM job_runs WHERE job = current_jobs.job AND started_at > now() - interval '24 hours'
       ) counts ORDER BY current_jobs.job`,
     sql<Runs["timeline"]>`SELECT id, job, started_at, finished_at, status, left(error, 300) AS error FROM job_runs ORDER BY started_at DESC, id DESC LIMIT 80`,
-    sql<Runs["queues"]>`
+    !queuesReady ? [] : sql<Runs["queues"]>`
       SELECT name, state, count(*)::int AS n, min(created_on) AS oldest FROM pgboss.job
       WHERE state IN ('created', 'retry', 'active') GROUP BY 1, 2 ORDER BY 1, 2`,
-    sql<Runs["failedJobs"]>`
+    !queuesReady ? [] : sql<Runs["failedJobs"]>`
       SELECT name, count(*)::int AS failed, max(completed_on) AS last, left((array_agg(output::text ORDER BY completed_on DESC))[1], 300) AS last_output
       FROM pgboss.job WHERE state = 'failed' AND completed_on > now() - interval '24 hours' GROUP BY 1 ORDER BY 2 DESC, 1`,
     sql<Runs["lagging"]>`
@@ -76,7 +80,7 @@ export async function runsOverview(): Promise<Runs> {
              (array_agg(id ORDER BY discovered_at DESC))[1] AS example
       FROM articles WHERE processing_state = 'failed' AND discovered_at > now() - interval '30 days' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20`,
     sql<Runs["ingest"]>`SELECT client, kind, status, left(error, 200) AS error, summary, created_at FROM ingest_events ORDER BY created_at DESC, id DESC LIMIT 20`,
-    waitingSelectedNews(),
+    waitingSelectedNews(queuesReady),
     // Articles waiting to retry after a passing provider problem (they are not failed).
     sql<{ n: number; next: Date | null }[]>`
       SELECT count(*)::int AS n, min(processing_retry_at) AS next FROM articles WHERE processing_state = 'new' AND processing_attempts > 0`,
@@ -90,6 +94,7 @@ export async function runsOverview(): Promise<Runs> {
       at: h.updated_at,
       alive: now - h.updated_at.getTime() < STALE_HEARTBEAT_MS,
     })),
+    queuesReady,
     jobs: latest,
     timeline,
     queues,

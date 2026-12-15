@@ -4,6 +4,8 @@ import { conditionalFetch } from "@aihot/backend/lib/http-fetch";
 import { collectionOn } from "@aihot/backend/operations/switches";
 import { serverModules } from "@aihot/backend/modules";
 import { modelPrices, newsPage, nextCheck, origin, products, requestPath, resetActivity, type Checkpoint } from "./source.ts";
+import { modelDetail, offers, paths, ranking } from "./catalog.ts";
+import { terms } from "./source.ts";
 import type { News } from "../types.ts";
 
 export const memberSite = () => serverModules().some((m) => m.name === "access" && m.httpBefore);
@@ -38,13 +40,14 @@ export async function syncFeed(feed: string, now: Date, read: typeof conditional
   const checkpoint = feed === "news" ? prev?.payload ?? undefined : undefined;
   const url = origin + requestPath(feed, checkpoint);
   const cache = url === prev?.url ? { etag: prev.etag, lastModified: prev.last_modified } : undefined;
-  const minimum = feed === "news" ? 120 : feed === "models" ? 1800 : 900;
+  const minimum = feed === "news" ? 120 : feed === "tokens" ? 1800 : products[feed] ? 900
+    : feed.startsWith("history:") ? 21600 : 1800;
   let next = new Date(+now + minimum * 1000);
   let fault = "network";
   try {
     const result = await read(url, {
       cache, timeoutMs: 16_000, maxBytes: 8 * 1024 * 1024, maxRedirects: 0,
-      headers: { "user-agent": SITE.crawlerName, "accept-encoding": "gzip", accept: feed === "models" ? "text/markdown" : "application/json" },
+      headers: { "user-agent": SITE.crawlerName, "accept-encoding": "gzip", accept: url.endsWith(".md") ? "text/markdown" : "application/json" },
     });
     const res = result.response;
     next = nextCheck(res.headers, now, minimum);
@@ -75,7 +78,13 @@ export async function syncFeed(feed: string, now: Date, read: typeof conditional
     fault = "format";
     const text = res.text();
     const page = feed === "news" ? newsPage(text, checkpoint) : null;
-    const payload = page ? page.checkpoint : feed === "models" ? modelPrices(text) : resetActivity(feed, text);
+    const canonical = url.replace(/\.md$/, "");
+    const payload = page ? page.checkpoint
+      : feed === "models" ? modelPrices(text)
+      : feed === "tokens" ? offers(text, canonical, terms)
+      : feed.startsWith("detail:") ? modelDetail(text, canonical)
+      : paths[feed] ? ranking(feed, text, canonical)
+      : resetActivity(feed.replace(/^history:/, ""), text);
     // A continuation is a different resource, never a re-poll of the previous URL.
     if (page?.more) next = nextCheck(new Headers({ "retry-after": res.headers.get("retry-after") ?? "" }), now, 1);
     fault = "storage";
@@ -96,10 +105,26 @@ export async function syncFeed(feed: string, now: Date, read: typeof conditional
 
 export async function syncFrontier() {
   if (!memberSite() || !await collectionOn()) return {};
+  // All routes share one host. An explicit rate limit pauses the other routes too.
+  const [blocked] = await sql`SELECT 1 FROM frontier_feeds WHERE fault = 'HTTP 429' AND next_at > now() LIMIT 1`;
+  if (blocked) return {};
   const results: Record<string, string> = {};
-  for (const feed of ["news", "models", ...Object.keys(products)]) {
+  const resets = Object.keys(products);
+  // One extra model page per minute. Never burst through the upstream hourly quota.
+  const [next] = await sql<{ key: string }[]>`
+    WITH ids AS (
+      SELECT 'detail:' || (r->>'id') AS key, min(ord) AS pos
+      FROM frontier_feeds f, LATERAL jsonb_array_elements(coalesce(f.payload->'rows', f.payload->'models')) WITH ORDINALITY AS a(r,ord)
+      WHERE feed IN ('overall','models') AND checked_at > now()-interval '24 hours'
+      GROUP BY 1)
+    SELECT key FROM ids LEFT JOIN frontier_feeds f ON f.feed=key
+    WHERE f.next_at IS NULL OR f.next_at<=now() ORDER BY f.next_at NULLS FIRST, pos, key LIMIT 1`;
+  const feeds = ["news", "models", ...resets, ...Object.keys(paths), ...resets.map(k => "history:" + k)];
+  if (next) feeds.push(next.key);
+  for (const feed of feeds) {
     if (!await collectionOn()) break;
     results[feed] = await syncFeed(feed, new Date(), conditionalFetch);
+    if (results[feed] === "HTTP 429") break;
   }
   return results;
 }

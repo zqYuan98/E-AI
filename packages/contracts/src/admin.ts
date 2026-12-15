@@ -5,6 +5,22 @@
 /** Where signing in leads when the visitor was not headed anywhere. Only a site with admin pages has a sign-in. */
 export const SIGN_IN_HOME = "/admin";
 
+export interface AdminCheck {
+  label: string;
+  state: "ok" | "warn" | "bad" | "muted";
+  note: string;
+  link?: string;
+  checked?: string | null;
+  updated?: string | null;
+  next?: string | null;
+}
+export interface AdminOverview {
+  counts: AdminNavCounts;
+  paused: number;
+  collecting: boolean;
+  checks: AdminCheck[];
+}
+
 /**
  * A path on this site to go to after signing in; anything else (other hosts, protocol-relative, schemes) is
  * SIGN_IN_HOME. So is a path too long for a Location header: a reverse proxy's default response header buffer
@@ -328,6 +344,7 @@ export interface AdminDeliveryIssue {
 }
 
 export interface AdminRuns {
+  queuesReady: boolean;
   checkedAt: Timestamp;
   processes: Array<{ role: string; pid: number; host: string; release: string; startedAt: Timestamp; at: Timestamp; alive: boolean }>;
   jobs: Array<{ job: string; started_at: Timestamp; finished_at: Timestamp | null; status: string; error: string | null; failed_24h: number; runs_24h: number }>;

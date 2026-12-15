@@ -122,7 +122,7 @@ export default function MemberLogin() {
       <Wordmark size={30} className="text-ink" />
       <p className="mt-8 text-ui-caption font-medium tracking-widest text-accent">内部资料 · 成员访问</p>
       <h1 className="mt-2 text-ui-title-4 font-semibold tracking-tight text-ink">登录工作空间</h1>
-      <p className="mt-3 text-ui-body-sm leading-7 text-ink-3">登录后可阅读电力资讯、查政策、找投标商机。账号由站点管理员分配。</p>
+      <p className="mt-3 text-ui-body-sm leading-7 text-ink-3">查看电力与 AI 动态、比较模型，跟进投标商机。请使用管理员分配的账号。</p>
       <form method="post" className="card mt-7 space-y-5 p-6" onSubmit={() => setSending(true)}>
         <input type="hidden" name="returnTo" value={returnTo} />
         <label className="block text-ui-label font-medium text-ink-2">用户名<input name="username" autoComplete="username" required maxLength={64} defaultValue={known} autoFocus={!known} className="mt-2 h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-ui-body outline-none focus:border-accent" /></label>
@@ -131,7 +131,7 @@ export default function MemberLogin() {
         {state === "failed" && <p role="alert" className="text-ui-label leading-6 text-hot">没有拿到钉钉的登录授权，请重新打开应用，或用账号密码登录。</p>}
         <button className={`${buttonClass("primary", "lg")} w-full`} type="submit" disabled={sending}>{sending ? "正在登录…" : "登录"}</button>
       </form>
-      <p className="mt-5 text-ui-caption leading-6 text-ink-4">本工作空间不开放匿名阅读。使用结束后请退出，勿在共享设备上保存密码。</p>
+      <p className="mt-5 text-ui-caption leading-6 text-ink-4">使用共享设备时请勿保存密码，离开前请退出登录。</p>
       <a href="/admin/login" className="mt-5 inline-block text-ui-label text-ink-3 underline underline-offset-4">管理员入口</a>
     </div>
   </main>;

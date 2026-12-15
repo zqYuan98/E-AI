@@ -11,7 +11,7 @@ const OPEN_READS = new Set([
 ]);
 const LOGIN_POSTS = new Set(["/api/access/login", "/api/access/dingtalk", "/api/auth/password"]);
 // /api/site/visit: the usage module's page-visit report, sent by the member's browser with the CSRF token.
-const MEMBER_WRITES = new Set(["/api/access/logout", "/api/access/password", "/api/access/bookmarks", "/api/site/feedback", "/api/site/visit"]);
+const MEMBER_WRITES = new Set(["/api/access/logout", "/api/access/password", "/api/access/bookmarks", "/api/access/desk", "/api/site/frontier/claim", "/api/site/feedback", "/api/site/visit"]);
 const attempts = new LoginLimits();
 
 export function allowedOrigins(): string[] {
@@ -47,6 +47,7 @@ export function registerAccessGuard(app: FastifyInstance): void {
       || (req.method === "PUT" && route === "/api/internal/tenders/watch")) return;
     if (req.method === "POST" && route && LOGIN_POSTS.has(route)) {
       if (!originAllowed(req.headers.origin, allowedOrigins())) {
+        if (route === "/api/auth/password" && req.headers["sec-fetch-mode"] === "navigate") return reply.redirect("/admin/login?error=origin", 303);
         return sendProblem(req, reply, { status: 403, code: "forbidden", detail: "A same-origin request is required." });
       }
       // req.ip is the visitor address the web server wrote; the api port is reachable only from the web.
@@ -66,7 +67,7 @@ export function registerAccessGuard(app: FastifyInstance): void {
     if (adminRoute && !admin) return sendProblem(req, reply, { status: 403, code: "forbidden", detail: "A real admin session is required." });
     if (read) return;
     // MCP POST is deliberately not opened in this batch; authentication still comes first.
-    // Members may only sign out, change their own password, save items and send feedback, all with their CSRF token below.
+    // Each member write also needs the current CSRF token. Desk handlers check the live role.
     if (route === "/api/mcp" || (principal.kind === "member" && !MEMBER_WRITES.has(route ?? ""))) {
       return sendProblem(req, reply, { status: 403, code: "forbidden", detail: "This session is read-only." });
     }

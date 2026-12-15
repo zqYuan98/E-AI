@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { AdminMe, AdminSourceUpdate } from "@aihot/contracts/admin";
 import { actorOf } from "@aihot/backend/admin/auth";
-import { navCounts } from "@aihot/backend/admin/navigation";
+import { navCounts, overview } from "@aihot/backend/admin/navigation";
 import { listAudit } from "@aihot/backend/audit";
 import { importSelectBenchRun, listSelectBenchRuns, selectBenchRun } from "@aihot/backend/admin/selectbench";
 import { modelsOverview, switchAllModels, switchModel, testModel } from "@aihot/backend/admin/models";
@@ -39,6 +39,8 @@ function decodeImage(dataUrl: unknown): Buffer {
 export function registerAdmin(app: FastifyInstance) {
   // Who is signed in, and the CSRF token the admin pages send with their writes.
   app.get("/api/admin/me", adminHandler(async (_req, _reply, admin): Promise<AdminMe> => ({ name: admin.name, csrf: admin.csrf, dev: admin.dev })));
+
+  app.get("/api/admin/overview", adminHandler(async () => overview()));
 
   // Sources
   app.get("/api/admin/sources", adminHandler(async (req) => {

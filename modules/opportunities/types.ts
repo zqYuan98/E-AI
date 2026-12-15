@@ -238,7 +238,7 @@ export interface PushGroup extends Omit<PushGroupInput, "webhook" | "secret"> {
 export interface OpportunityAdmin {
   profile: BusinessProfile;
   defaults: BusinessProfile;
-  company: CompanyProfile;
+  company: CompanyProfile & { version: string };
   /** 宜搭资质同步：配没配、最近一次结果、当前同步到的资质。 */
   qualifications: { configured: boolean; status: QualificationSync | null; rows: CompanyQualification[] };
   platforms: PlatformOption[];

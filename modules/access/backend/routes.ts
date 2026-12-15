@@ -1,13 +1,15 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { MEMBER_COOKIE, safeReturnPath } from "@aihot/contracts/access";
 import { cookie } from "@aihot/backend/admin/auth";
+import { Conflict } from "@aihot/backend/audit";
+import { serverModules } from "@aihot/backend/modules";
 import { cached } from "@aihot/backend/lib/cache";
 import { emptyReaderPaths } from "@aihot/backend/publication/scope";
 import { config } from "@aihot/backend/config";
 import { adminHandler } from "../../../apps/api/src/routes/admin-auth.ts";
 import { sendProblem } from "../../../apps/api/src/http/respond.ts";
 import { DingtalkRefused, dingtalkLogin, dingtalkUser } from "./dingtalk.ts";
-import { AccessError, SESSION_SECONDS, accessPrincipal, changeMember, changeOwnPassword, createMember, listMembers, loginDingtalk, loginMember, logoutMember, memberPrincipal } from "./members.ts";
+import { AccessError, SESSION_SECONDS, accessPrincipal, assignRole, changeMember, changeOwnPassword, createMember, listMembers, loginDingtalk, loginMember, logoutMember, memberPrincipal } from "./members.ts";
 import { savedKeys, savedList, setBookmark } from "./bookmarks.ts";
 import { PasswordBusy } from "./password.ts";
 
@@ -21,7 +23,9 @@ async function respond(req: FastifyRequest, reply: FastifyReply, action: () => P
   try {
     return await action();
   } catch (error) {
+    if (error instanceof Conflict) return sendProblem(req, reply, { status: 409, code: "conflict", detail: error.message });
     if (error instanceof AccessError) return sendProblem(req, reply, { status: error.status, code: error.code, detail: error.message });
+    if (error instanceof Error && "statusCode" in error && error.statusCode === 400) return sendProblem(req, reply, { status: 400, code: "invalid_request", detail: error.message });
     if (error instanceof PasswordBusy) return sendProblem(req, reply, { status: 429, code: "too_many_requests", detail: "Try again later.", retryAfter: 2 });
     // PostgreSQL errors can contain bound credentials. Neither responses nor logs receive the error.
     req.log.error({ requestId: req.id }, "access request failed");
@@ -38,6 +42,23 @@ export function registerAccess(app: FastifyInstance): void {
     if (!principal) throw new AccessError(401, "unauthorized", "Sign in first.");
     return principal;
   }
+  app.get("/api/access/desk", (req, reply) => respond(req, reply, async () => {
+    const user = await memberPrincipal(req.headers.cookie);
+    if (!user || !user.role || user.role === "reader") throw new AccessError(403, "forbidden", "此账号未开通工作台。");
+    const desks = serverModules().filter(m => m.desk?.role === user.role);
+    return { owner: user.id, role: user.role, tools: Object.fromEntries(await Promise.all(
+      desks.map(async m => [m.name, await m.desk!.read?.() ?? null])
+    )) };
+  }));
+  app.post("/api/access/desk", { bodyLimit: 640 * 1024 }, (req, reply) => respond(req, reply, async () => {
+    const user = await memberPrincipal(req.headers.cookie);
+    const b = body(req);
+    const desk = serverModules().find(m => m.name === b.tool)?.desk;
+    if (!desk || !user || user.id !== b.owner || desk.role !== user.role || req.headers["x-csrf-token"] !== user.csrf) {
+      throw new AccessError(403, "forbidden", "权限已变动，请刷新后重试。");
+    }
+    return desk.save(b, user.id);
+  }));
   app.get("/api/access/session", (req, reply) => respond(req, reply, () => session(req)));
   app.get("/api/access/bookmarks", (req, reply) => respond(req, reply, async () => {
     const { id } = await session(req);
@@ -97,6 +118,9 @@ export function registerAccess(app: FastifyInstance): void {
     reply.header("Set-Cookie", cookie(MEMBER_COOKIE, "", 0, secure()));
     return { redirect: "/login" };
   }));
+  app.post(`${path}/:id/role`, adminHandler((req, reply, admin) => respond(req, reply, async () => ({
+    member: await assignRole(Number((req.params as { id: string }).id), body(req).role, `admin:${admin.userId}`, req.id),
+  }))));
   app.post(`${path}/:id/enable`, adminHandler((req, reply, admin) => respond(req, reply, async () => ({
     member: await changeMember(Number((req.params as { id: string }).id), { enable: true }, `admin:${admin.userId}`, req.id),
   }))));

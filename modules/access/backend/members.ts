@@ -25,6 +25,7 @@ interface MemberRow {
   username: string;
   display_name: string;
   disabled: boolean;
+  role: Member["role"];
   created_at: Date;
   updated_at: Date;
 }
@@ -33,7 +34,7 @@ interface CredentialRow extends MemberRow {
   credential_version: number;
 }
 const publicMember = (r: MemberRow): Member => ({
-  id: r.id, username: r.username, name: r.display_name, disabled: r.disabled,
+  id: r.id, username: r.username, name: r.display_name, role: r.role, disabled: r.disabled,
   createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
 });
 const invalid = () => new AccessError(400, "invalid_request", "用户名须为 3–64 位英文字母、数字或 ._-；密码至少 12 字符且不超过 1024 UTF-8 字节。");
@@ -52,21 +53,21 @@ export async function realAdmin(header: string | undefined): Promise<AdminPrinci
 export async function memberPrincipal(header: string | undefined): Promise<AccessPrincipal | null> {
   const token = memberToken(header);
   if (!token) return null;
-  const [row] = await sql<{ id: number; display_name: string; csrf_token: string }[]>`
-    SELECT m.id, m.display_name, s.csrf_token FROM access_sessions s JOIN access_members m ON m.id = s.member_id
+  const [row] = await sql<{ id: number; display_name: string; role: Member["role"]; csrf_token: string }[]>`
+    SELECT m.id, m.display_name, m.role, s.csrf_token FROM access_sessions s JOIN access_members m ON m.id = s.member_id
     WHERE s.id_hash = ${sha256(token)} AND s.expires_at > now() AND NOT m.disabled AND s.credential_version = m.credential_version`;
-  return row ? { id: `member:${row.id}`, kind: "member", name: row.display_name, csrf: row.csrf_token } : null;
+  return row ? { id: `member:${row.id}`, kind: "member", name: row.display_name, role: row.role, csrf: row.csrf_token } : null;
 }
 
 export async function accessPrincipal(header: string | undefined): Promise<AccessPrincipal | null> {
   const member = await memberPrincipal(header);
-  if (member) return member;
+  if (member) return header?.includes("aihot_admin=") && await realAdmin(header) ? { ...member, adminSession: true } : member;
   const admin = await realAdmin(header);
   return admin ? { id: `admin:${admin.userId!}`, kind: "admin", name: admin.name, csrf: admin.csrf } : null;
 }
 
 export async function listMembers(): Promise<Member[]> {
-  const rows = await sql<MemberRow[]>`SELECT id, username, display_name, disabled, created_at, updated_at FROM access_members ORDER BY id`;
+  const rows = await sql<MemberRow[]>`SELECT id, username, display_name, role, disabled, created_at, updated_at FROM access_members ORDER BY id`;
   return rows.map(publicMember);
 }
 
@@ -79,7 +80,7 @@ export async function createMember(input: CreateMember, actor: string, requestId
   return sql.begin(async (tx) => {
     const [row] = await tx<MemberRow[]>`
       INSERT INTO access_members (username, display_name, password_hash) VALUES (${username}, ${name.trim()}, ${encoded})
-      ON CONFLICT (username) DO NOTHING RETURNING id, username, display_name, disabled, created_at, updated_at`;
+      ON CONFLICT (username) DO NOTHING RETURNING id, username, display_name, role, disabled, created_at, updated_at`;
     if (!row) throw new AccessError(409, "conflict", "用户名已存在。");
     const member = publicMember(row);
     await audit(actor, "access.member.create", `member:${row.id}`, null, null, member, { db: tx, requestId });
@@ -128,7 +129,7 @@ export async function loginDingtalk(user: { userId: string; name: string }, requ
     if (id === undefined) {
       const [row] = await tx<MemberRow[]>`
         INSERT INTO access_members (username, display_name, password_hash) VALUES (${`dingtalk-${sha256(user.userId).slice(0, 12)}`}, ${name}, ${NO_PASSWORD})
-        RETURNING id, username, display_name, disabled, created_at, updated_at`;
+        RETURNING id, username, display_name, role, disabled, created_at, updated_at`;
       id = row!.id;
       await tx`INSERT INTO access_dingtalk_users (userid, member_id) VALUES (${user.userId}, ${id})`;
       await audit(`member:${id}`, "access.member.dingtalk", `member:${id}`, null, null, publicMember(row!), { db: tx, requestId });
@@ -140,17 +141,30 @@ export async function loginDingtalk(user: { userId: string; name: string }, requ
   }) as Promise<string>;
 }
 
+export async function assignRole(id: number, role: unknown, actor: string, requestId: string) {
+  if (!Number.isSafeInteger(id) || id < 1 || (role !== "reader" && role !== "business" && role !== "editor")) {
+    throw new AccessError(400, "invalid_request", "成员或角色无效。");
+  }
+  return sql.begin(async tx => {
+    const [before] = await tx<MemberRow[]>`SELECT * FROM access_members WHERE id = ${id} FOR UPDATE`;
+    if (!before) throw new AccessError(404, "not_found", "成员不存在。");
+    const [after] = await tx<MemberRow[]>`UPDATE access_members SET role = ${role}, updated_at = now() WHERE id = ${id} RETURNING *`;
+    await audit(actor, "access.member.role", `member:${id}`, null, before.role, role, { db: tx, requestId });
+    return publicMember(after!);
+  });
+}
+
 export async function changeMember(id: number, change: { disable: true } | { enable: true } | { password: string }, actor: string, requestId?: string): Promise<Member> {
   if (!Number.isSafeInteger(id) || id < 1) throw new AccessError(400, "invalid_request", "成员编号无效。");
   if ("password" in change && !validPassword(change.password)) throw invalid();
   const encoded = "password" in change ? await hashPassword(change.password) : null;
   return sql.begin(async (tx) => {
-    const [before] = await tx<MemberRow[]>`SELECT id, username, display_name, disabled, created_at, updated_at FROM access_members WHERE id = ${id} FOR UPDATE`;
+    const [before] = await tx<MemberRow[]>`SELECT id, username, display_name, role, disabled, created_at, updated_at FROM access_members WHERE id = ${id} FOR UPDATE`;
     if (!before) throw new AccessError(404, "not_found", "成员不存在。");
     const [row] = await tx<MemberRow[]>`
       UPDATE access_members SET password_hash = coalesce(${encoded}, password_hash), disabled = ${"disable" in change ? true : "enable" in change ? false : before.disabled},
         credential_version = credential_version + 1, updated_at = now() WHERE id = ${id}
-      RETURNING id, username, display_name, disabled, created_at, updated_at`;
+      RETURNING id, username, display_name, role, disabled, created_at, updated_at`;
     await tx`DELETE FROM access_sessions WHERE member_id = ${id}`;
     const member = publicMember(row!);
     await audit(actor, encoded ? "access.member.reset" : "enable" in change ? "access.member.enable" : "access.member.disable", `member:${id}`, null, publicMember(before), member, { db: tx, requestId });

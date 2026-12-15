@@ -5,7 +5,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { WorkOptions } from "pg-boss";
 import type { z } from "zod";
-import type { BookmarkTarget } from "@aihot/contracts/access";
+import type { AccessPrincipal, BookmarkTarget, MemberRole } from "@aihot/contracts/access";
 import type { MentionTarget } from "@aihot/contracts/mentions";
 import type { Brand } from "@aihot/contracts/site";
 import type { Fragment } from "postgres";
@@ -278,6 +278,13 @@ export function bookmarkIds(keys: string[], kind: string): string[] {
 }
 
 export interface ServerModule {
+  adminChecks?: () => Promise<import("@aihot/contracts/admin").AdminCheck[]>;
+  accessPrincipal?: (header: string | undefined) => Promise<AccessPrincipal | null>;
+  desk?: {
+    role: Exclude<MemberRole, "reader">;
+    read?: () => Promise<unknown>;
+    save: (input: Record<string, unknown>, actor: string) => Promise<unknown>;
+  };
   /** Resolve saved keys to currently readable items without persisting a second copy. */
   bookmarks?: (keys: string[]) => Promise<BookmarkTarget[]>;
   /** Public list queries, used only to omit empty destinations from member navigation. */

@@ -49,7 +49,7 @@ export async function listSources(f: SourceListFilters): Promise<BeforeJson<Admi
       SELECT * FROM sources
       WHERE (${q}::text IS NULL OR name ILIKE ${q} OR id ILIKE ${q} OR config::text ILIKE ${q})
         AND (${f.kind ?? null}::text IS NULL OR kind = ${f.kind ?? null})
-        AND (${f.health ?? null}::text IS NULL OR health = ${f.health ?? null})
+        AND (${f.health ?? null}::text IS NULL OR CASE WHEN ${f.health ?? null}::text = 'paused' THEN NOT enabled ELSE enabled AND health = ${f.health ?? null} END)
         AND (${f.mode ?? null}::text IS NULL OR participation_mode = ${f.mode ?? null})
         AND (${f.use ?? null}::text IS NULL OR ${f.use ?? null} = ANY(uses))
         AND (${f.enabled ?? null}::text IS NULL OR enabled = (${f.enabled ?? null} = 'true'))
@@ -59,7 +59,7 @@ export async function listSources(f: SourceListFilters): Promise<BeforeJson<Admi
     ORDER BY s.enabled DESC, CASE s.health WHEN 'failing' THEN 0 WHEN 'degraded' THEN 1 ELSE 2 END, s.name, s.id`,
     sql<{ total: number; enabled: number; failing: number; degraded: number }[]>`
     SELECT count(*)::int AS total, count(*) FILTER (WHERE enabled)::int AS enabled,
-           count(*) FILTER (WHERE health = 'failing')::int AS failing, count(*) FILTER (WHERE health = 'degraded')::int AS degraded
+           count(*) FILTER (WHERE enabled AND health = 'failing')::int AS failing, count(*) FILTER (WHERE enabled AND health = 'degraded')::int AS degraded
     FROM sources`,
   ]);
   return { page, rows, totals, useLabels: useLabels() };

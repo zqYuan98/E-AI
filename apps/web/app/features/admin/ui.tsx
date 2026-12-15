@@ -45,7 +45,7 @@ export function Stat({ label, value, hint, tone }: { label: ReactNode; value: Re
   return (
     <div className="rounded-panel bg-surface px-4 py-3.5 ring-1 ring-line">
       <div className="text-ui-caption-lg text-ink-3">{label}</div>
-      <div className={`num mt-1 text-ui-heading-lg-sm font-semibold tracking-tight ${color}`}>{value}</div>
+      <div className={`num mt-1 text-ui-heading-lg-sm font-semibold tracking-tight ${color}`}><span className="anim-swap-in inline-block" key={String(value)}>{value}</span></div>
       {hint && <div className="mt-0.5 text-ui-caption text-ink-4">{hint}</div>}
     </div>
   );

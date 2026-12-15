@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRevalidator } from "react-router";
 import { RingMark } from "@aihot/site/brand/Logo.tsx";
+import { reducedMotion } from "../../lib/motion";
 import { isPhone } from "./screens";
 
 const TRIGGER = 64; // pulled this far (after resistance), letting go reloads
@@ -25,6 +26,7 @@ export function PullToRefresh() {
   useEffect(() => {
     // A listener that may hold scrolling back costs every scroll, so it exists only where it is used.
     if (!standalone()) return;
+    const still = reducedMotion();
     const el = holder.current;
     const mark = turner.current;
     if (!el || !mark) return;
@@ -42,9 +44,9 @@ export function PullToRefresh() {
       if (busy) return;
       const progress = Math.min(1, pull / TRIGGER);
       // It turns with the pull and gives a small nod once letting go would reload.
-      mark.style.rotate = `${progress * 300}deg`;
+      mark.style.rotate = still ? "" : `${progress * 300}deg`;
       mark.style.opacity = String(0.35 + progress * 0.65);
-      mark.style.scale = progress >= 1 ? "1.08" : "";
+      mark.style.scale = !still && progress >= 1 ? "1.08" : "";
     };
     const onCancel = () => {
       start = null;

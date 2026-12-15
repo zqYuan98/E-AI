@@ -4,6 +4,7 @@
 // 并在 /opportunities 列出（卡片或表格，可导出 Excel）。国网的浏览器采集在同一 compose 的内部采集服务里（fetcher/）。
 import type { ServerModule } from "@aihot/backend/modules";
 import { actorOf } from "@aihot/backend/admin/auth";
+import { sql } from "@aihot/backend/db";
 import { modelCallsOn, collectionOn } from "@aihot/backend/operations/switches";
 import { adminHandler } from "../../apps/api/src/routes/admin-auth.ts";
 import { DEFAULT_PROFILE, loadProfile, saveProfile } from "./backend/profile.ts";
@@ -28,6 +29,21 @@ export const opportunities: ServerModule = {
   name: "opportunities",
   tables: { opp_notices: "bounded", opp_items: "bounded", opp_pushes: "core", opp_push_groups: "core", opp_company_quals: "core" },
   readerLists, bookmarks,
+  async adminChecks() {
+    const [row] = await sql<{ partial: number; total: number }[]>`
+      SELECT count(*) FILTER (WHERE status = 'partial')::int AS partial, count(*)::int AS total
+      FROM opp_notices WHERE discovered_at > now() - interval '1 day'`;
+    return [{ label: "商机公告 · 近 24 小时", state: row!.partial ? "warn" : "ok",
+      note: row!.total + " 份公告，" + row!.partial + " 份仅部分解析", link: "/admin/opportunities" }];
+  },
+  desk: {
+    role: "business", read: loadCompany,
+    async save(b, actor) {
+      if (![b.personnel, b.other, b.performance].every(field => Array.isArray(field) && field.every(v => typeof v === "string")) ||
+          typeof b.reason !== "string" || !b.reason.trim()) throw Object.assign(new Error("请填写完整的条件和修改原因。"), { statusCode: 400 });
+      return saveCompany(b, b.reason.trim().slice(0, 300), actor);
+    },
+  },
   models: { opportunities: { label: "投标商机（筛出与公司业务对得上的项目，抽公告要素，比对我司资质）", env: "OPPORTUNITIES_MODEL", purposes: ["opportunity_screen", "opportunity_details", "opportunity_match"] } },
   schedules: [
     { name: "opportunities.discover", cron: "4,24,44 * * * *", run: discoverCycle, missed: "skip", when: () => fetcherUrl() !== null },

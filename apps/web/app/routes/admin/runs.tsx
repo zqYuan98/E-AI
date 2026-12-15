@@ -51,7 +51,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
           value={<span className="inline-flex items-center gap-2 text-ui-heading-sm"><Dot tone={worker?.alive ? "ok" : "bad"} />{worker ? (worker.alive ? "运行中" : "心跳中断") : "无心跳"}</span>}
           hint={worker ? <>{worker.host} · 心跳 <Time at={worker.at} /></> : "worker 未上报心跳"}
         />
-        <Stat label="队列积压" value={num(queued)} tone={queued > 500 ? "warn" : undefined} hint="排队与等待重试" />
+        <Stat label="队列积压" value={r.queuesReady ? num(queued) : "—"} tone={!r.queuesReady || queued > 500 ? "warn" : undefined} hint={r.queuesReady ? "排队与等待重试" : "等待任务服务启动"} />
         <Stat label="失败的定时任务" value={num(failing.length)} tone={failing.length ? "bad" : "ok"} hint="最近一次运行失败" />
         <Stat label="回执结果未知" value={num(r.receipts.issues.filter((x) => x.status === "unknown").length)} tone={r.receipts.issues.some((x) => x.status === "unknown") ? "bad" : "ok"} hint={`7 天 ${num(Object.values(r.receipts.counts).reduce((a, b) => a + b, 0))} 次付费请求`} />
         <Stat label="投递待核实" value={num(r.deliveries.filter((d) => d.status === "unknown").length)} tone={r.deliveries.some((d) => d.status === "unknown") ? "bad" : "ok"} />
@@ -75,7 +75,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
             dense
             rows={[...backlog.entries()]}
             rowKey={([name]) => name}
-            empty="队列是空的"
+            empty={r.queuesReady ? "队列是空的" : "队列尚未初始化，请检查任务服务是否已启动。"}
             columns={[
               { key: "n", label: "队列", render: ([name]) => <span className="font-mono text-ui-caption-lg">{name}</span> },
               ...(["created", "retry", "active"] as const).map((st) => ({

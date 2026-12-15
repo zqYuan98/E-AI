@@ -1,3 +1,4 @@
+import { paths } from "./catalog.ts";
 import type { Model, ModelList, News, Activity, ResetEvent } from "../types.ts";
 import { originalLink } from "../types.ts";
 
@@ -7,6 +8,9 @@ export const products: Record<string, string> = { codex: "Codex", claude: "Claud
 
 export interface Checkpoint { cursor: string; page: string | null }
 export function requestPath(feed: string, checkpoint?: Checkpoint) {
+  if (Object.hasOwn(paths, feed)) return paths[feed]!;
+  if (feed.startsWith("detail:")) return "/leaderboard/" + feed.slice(7) + ".md";
+  if (feed.startsWith("history:")) return "/api/v1/" + feed.slice(8) + "-resets";
   if (feed === "models") return "/leaderboard/prices.md";
   if (feed !== "news") return `/api/v1/${feed}-resets/recent`;
   if (checkpoint?.page === null) return `/api/v1/selected/changes?limit=100&cursor=${encodeURIComponent(checkpoint.cursor)}`;
@@ -91,7 +95,11 @@ export function resetActivity(feed: string, text: string): Omit<Activity, "canon
     || body.events.some((e: ResetEvent) => !validText(e.id) || !validText(e.title) || !validTime(e.updatedAt)
       || (e.scope != null && typeof e.scope !== "string")
       || (e.presentation?.audienceZh != null && typeof e.presentation.audienceZh !== "string"))) throw invalid();
-  return { product: products[feed]!, checkedAt: body.checkedAt, events: body.events };
+  return { product: products[feed]!, checkedAt: body.checkedAt, events: body.events.map((e: ResetEvent) => {
+    // Keep event metadata, never cache post bodies in the calendar.
+    const { id, title, updatedAt, status, scope, occurredOn, confirmedAt, schedule, presentation, url } = e;
+    return { id, title, updatedAt, status, scope, occurredOn, confirmedAt, schedule, presentation, url };
+  }) };
 }
 
 export function nextCheck(headers: Headers, now: Date, minimumSeconds: number) {

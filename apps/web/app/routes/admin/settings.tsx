@@ -102,7 +102,7 @@ function TargetToggle({ t }: { t: AdminSettings["targets"][number] }) {
 }
 
 const SWITCHES = {
-  collect: { label: "信源采集", on: "按计划抓取各信源的新内容", off: "已暂停：不再抓取新内容，已抓到的照常处理", env: "COLLECT_ENABLED" },
+  collect: { label: "信源采集", on: "按计划采集信源，含 AI 前沿和模型工具", off: "采集和模型工具同步已暂停，已抓取内容照常处理", env: "COLLECT_ENABLED" },
   models: { label: "模型调用", on: "预筛、评分、写作、归组、日报等都在调用模型", off: "已暂停：调用模型的工作排队等待，恢复后自动继续，不会算作失败", env: "MODEL_CALLS_ENABLED" },
 } as const;
 

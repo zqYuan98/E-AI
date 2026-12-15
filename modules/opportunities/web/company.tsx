@@ -31,6 +31,7 @@ function QualTable({ rows }: { rows: CompanyQualification[] }) {
 export function CompanyCard({ company, qualifications }: Pick<OpportunityAdmin, "company" | "qualifications">) {
   const { run, pending } = useAdminAction();
   const [text, setText] = useState(joinLines(company));
+  const [version, setVersion] = useState(company.version);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [action, setAction] = useState<"save" | "sync" | null>(null);
   const { configured, status, rows } = qualifications;
@@ -131,8 +132,10 @@ export function CompanyCard({ company, qualifications }: Pick<OpportunityAdmin, 
             if (ok) setPreview(null);
             return ok;
           }
-          const body = { personnel: splitLines(text.personnel), performance: splitLines(text.performance), other: splitLines(text.other), reason };
-          return (await run("POST", "/api/admin/opportunities/company", body, { label: "company", success: "已保存" })) !== null;
+          const body = { version, personnel: splitLines(text.personnel), performance: splitLines(text.performance), other: splitLines(text.other), reason };
+          const saved = await run<Pick<OpportunityAdmin, "company">>("POST", "/api/admin/opportunities/company", body, { label: "company", success: "已保存" });
+          if (saved) setVersion(saved.company.version);
+          return saved !== null;
         }}
       />
     </Card>

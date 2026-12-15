@@ -69,6 +69,23 @@ export async function extractArticle(articleId: string): Promise<number | null> 
 /** 后台登记导入：去掉重复和已在处理的网址；已经入库过的网址也重新抽取（换了提示词或模型时用）。 */
 export async function enqueueImports(urls: string[], actor: string): Promise<{ queued: number; skipped: number }> {
   const clean = [...new Set(urls.map((u) => u.trim()).filter((u) => /^https?:\/\/\S+$/.test(u)))].slice(0, 200);
+  if (actor.startsWith("member:")) {
+    return sql.begin(async (tx) => {
+      // Serialize the check with the insert so that simultaneous editor submissions cannot double-queue a paid extraction.
+      await tx`SELECT pg_advisory_xact_lock(hashtext('policy-editor-import'))`;
+      const known = await tx<{ url: string }[]>`SELECT url FROM policy_imports WHERE url = ANY(${clean}::text[])
+        AND (status IN ('pending','document') OR created_at > now() - interval '24 hours')`;
+      const fresh = clean.filter(url => !known.some(r => r.url === url));
+      const [recent] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM policy_imports
+        WHERE requested_by = ${actor} AND created_at > now() - interval '1 hour'`;
+      if (recent!.n + fresh.length > 20) {
+        const left = Math.max(0, 20 - recent!.n);
+        throw Object.assign(new Error(left ? `本小时还可提交 ${left} 条新链接，请减少条数再试。` : "过去一小时已提交 20 条新链接，请稍后再试。"), { statusCode: 400 });
+      }
+      if (fresh.length) await tx`INSERT INTO policy_imports (url, requested_by) SELECT unnest(${fresh}::text[]), ${actor}`;
+      return { queued: fresh.length, skipped: urls.length - fresh.length };
+    });
+  }
   let queued = 0;
   for (const url of clean) {
     const [row] = await sql<{ id: number }[]>`

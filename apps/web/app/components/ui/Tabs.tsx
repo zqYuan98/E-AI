@@ -28,9 +28,9 @@ function Thumb({ id }: { id: string }) {
     if (!el) return;
     const now = placeOf(el);
     const prev = thumbs.get(id);
-    if (entrance && !reducedMotion() && prev && now.at - prev.at < 1000 && (Math.abs(prev.left - now.left) > 0.5 || Math.abs(prev.width - now.width) > 0.5) && el.animate) {
+    if (now.width > 0 && entrance && !reducedMotion() && prev && now.at - prev.at < 1000 && (Math.abs(prev.left - now.left) > 0.5 || Math.abs(prev.width - now.width) > 0.5) && el.animate) {
       el.animate(
-        [{ transform: `translateX(${prev.left - now.left}px)`, width: `${prev.width}px` }, { transform: "translateX(0)", width: `${now.width}px` }],
+        [{ transform: `translateX(${prev.left - now.left}px) scaleX(${prev.width / now.width})` }, { transform: "none" }],
         { duration: MOTION.move, easing: MOTION.easeOut },
       );
     }
@@ -38,7 +38,7 @@ function Thumb({ id }: { id: string }) {
       thumbs.set(id, placeOf(el));
     };
   }, [id, entrance]);
-  return <span ref={ref} className="absolute inset-0 rounded-full bg-surface shadow-[var(--shadow-thumb)] ring-1 ring-line dark:bg-raised" />;
+  return <span ref={ref} className="absolute inset-0 origin-left rounded-full bg-surface shadow-[var(--shadow-thumb)] ring-1 ring-line dark:bg-raised" />;
 }
 
 export interface TabItem {

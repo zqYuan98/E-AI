@@ -1,4 +1,7 @@
 // 研报库列表：搜索标题、机构、摘要和要点，按主题筛选。研报原文在研报网站上看，站内只有摘要和要点。
+import type { PoolResponse } from "@aihot/contracts/site";
+import { DayList, Pagination } from "@aihot/web/features/feed/DayList";
+import { PillTabs } from "@aihot/web/components/ui/Tabs";
 import { BookmarkCard } from "@aihot/web/features/feed/MemberBookmarks";
 import { Form, useNavigation, useLoaderData, useSearchParams } from "react-router";
 import { SITE } from "@aihot/site";
@@ -17,7 +20,13 @@ export async function loader({ request }: { request: Request }) {
   const params = new URL(request.url).searchParams;
   const query = new URLSearchParams();
   for (const k of ["q", "topic"]) if (params.get(k)) query.set(k, params.get(k)!);
-  return cachedPage(300, await loadOr404<ResearchListResponse>(`/api/site/research${query.size ? `?${query}` : ""}`, { request, signal: request.signal }));
+  const view = params.get("view");
+  const opts = { request, signal: request.signal };
+  const reports = await loadOr404<ResearchListResponse>("/api/site/research?" + query, opts);
+  const hasReports = !!(reports.reports.length || reports.topics.length || params.has("topic") || view === "reports");
+  const news = view === "news" || !hasReports ? await loadOr404<PoolResponse>("/api/site/pool?" +
+    new URLSearchParams({ category: "research", q: query.get("q") ?? "", page: params.get("page") ?? "1" }), opts) : null;
+  return cachedPage(60, { ...reports, hasReports, news });
 }
 
 export function meta() {
@@ -45,7 +54,7 @@ function Card({ r }: { r: ResearchCard }) {
 
 export default function ResearchList() {
   const busy = useNavigation().state === "loading";
-  const { reports, topics } = useLoaderData<typeof loader>();
+  const { reports, topics, news, hasReports } = useLoaderData<typeof loader>();
   const [params] = useSearchParams();
   const current = params.get("topic");
   const chip = (topic: string | null, label: string) => {
@@ -66,23 +75,32 @@ export default function ResearchList() {
       <header className="pb-2 pt-3 lg:pt-1">
         <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">研报库</h1>
         <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">
-          电力与人工智能相关的研究报告。站内是摘要和关键数据、观点（每条附研报原话）；完整报告请点开后到研报网站阅读，版权归原机构所有，请勿外传。
+          {news ? "研究动态汇集电力与 AI 研究相关报道，点击标题查看来源。" : "查看机构研报摘要和关键数据，完整报告请访问原文。"}
         </p>
       </header>
 
+      {hasReports ? <PillTabs layoutId="research-view" label="资料类型" active={news ? "news" : "reports"} size="sm"
+        items={[{ key: "reports", label: "机构研报", to: "/research?view=reports" }, { key: "news", label: "研究动态", to: "/research?view=news" }]} /> :
+        <h2 className="mt-3 text-ui-body font-medium text-ink">研究动态</h2>}
       <div className="mt-4 space-y-2.5">
         <Form role="search" method="get" action="/research" preventScrollReset className="flex gap-2">
-          {current && <input type="hidden" name="topic" value={current} />}
-          <input key={params.get("q") ?? ""} type="search" aria-label="搜索研报" name="q" defaultValue={params.get("q") ?? ""} maxLength={40} placeholder="搜标题、机构、摘要或要点，例如 虚拟电厂、算力"
+          <input type="hidden" name="view" value={news ? "news" : "reports"} />
+          {!news && current && <input type="hidden" name="topic" value={current} />}
+          <input key={params.get("q") ?? ""} type="search" aria-label={news ? "搜索研究动态" : "搜索研报"} name="q" defaultValue={params.get("q") ?? ""} maxLength={40} placeholder={news ? "搜索研究动态" : "搜标题、机构或要点"}
             className="h-9 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-ui-label-lg text-ink outline-none focus:border-accent" />
           <button type="submit" disabled={busy} className="h-9 shrink-0 rounded-full border border-line bg-surface px-4 text-ui-label text-ink-2 hover:text-accent">{busy ? "查询中…" : "搜索"}</button>
         </Form>
-        {topics.length > 0 && <div className="flex flex-wrap gap-1.5">{[chip(null, "全部主题"), ...topics.map((t) => chip(t.topic, `${t.topic} ${t.count}`))]}</div>}
-        {(params.get("q") || current) && reports.length > 0 && <IntentLink to="/research" preventScrollReset className="inline-block text-ui-caption-lg text-accent hover:underline">清除全部筛选</IntentLink>}
+        {!news && topics.length > 0 && <div className="flex flex-wrap gap-1.5">{[chip(null, "全部主题"), ...topics.map((t) => chip(t.topic, `${t.topic} ${t.count}`))]}</div>}
+        {(params.get("q") || current) && (reports.length > 0 || news) && <IntentLink to={news ? "/research?view=news" : "/research"} preventScrollReset className="inline-block text-ui-caption-lg text-accent hover:underline">清除全部筛选</IntentLink>}
       </div>
 
       <section className="mt-6">
-        {reports.length === 0 ? (
+        {news ? news.items.length ? <>
+          <DayList items={news.items} todayCount={params.get("q") ? null : news.todayCount} />
+          <Pagination page={news.page} pageCount={news.pageCount} href={p => "/research?" + new URLSearchParams({ view: "news", q: params.get("q") ?? "", page: String(p) })} />
+        </> : <EmptyState title={params.get("q") ? "没有符合条件的研究动态" : "暂时没有研究动态"}>
+          <IntentLink to="/all" className="text-accent">查看全部动态</IntentLink>
+        </EmptyState> : reports.length === 0 ? (
           <EmptyState title={params.get("q") || current ? "没有符合条件的研报" : "暂时没有研报"}>
             {params.get("q") || current ? <>换一个关键词或主题试试，或者 <IntentLink to="/research" className="text-accent hover:underline">看全部研报</IntentLink>。</> : <IntentLink to="/all?category=research" className="text-accent hover:underline">先看研究动态</IntentLink>}
           </EmptyState>

@@ -163,6 +163,12 @@ export default function OpportunityDetail() {
   const { notice: n, items, others } = useLoaderData<typeof loader>();
   const { hash } = useLocation();
   const note = NOTICE_STATUS_NOTES[n.status];
+  const gaps = [
+    [/OCR|Word 普通正文/, "图片和扫描件需人工核对"],
+    [/标识|编号|包号|未能识别/, "部分标包无法对应"],
+    [/不支持|解压失败/, "部分附件无法读取"],
+  ] as const;
+  const limitations = gaps.filter(([re]) => n.warnings.some(w => re.test(w))).map(([, message]) => message);
   const official = n.url && (
     <a href={n.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-ui-label text-accent hover:underline">
       打开原公告 <IconExternal size={13} />
@@ -200,6 +206,7 @@ export default function OpportunityDetail() {
           {(note || n.warnings.length > 0) && (
             <div role="note" className="mt-4 rounded-mark bg-amber-soft px-3.5 py-2.5 text-ui-label leading-[1.7] text-amber-ink">
               {note ?? "解析时有几处需要留意，以原公告为准。"}
+              {limitations.length > 0 && <p>{limitations.join("，")}。请打开原公告核对资质和截止时间。</p>}
               {n.warnings.length > 0 && (
                 <details className="mt-1 text-ui-caption">
                   <summary className="cursor-pointer">解析提示（{n.warnings.length}）</summary>

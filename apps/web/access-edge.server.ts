@@ -39,6 +39,11 @@ export async function guardPage(req: IncomingMessage, res: ServerResponse, targe
     valid = guard === "admin" ? validAdmin(who) : validPrincipal(who);
   }
   if (valid) return false;
+  if (response.status === 403 && guard === "admin" && !target.data) {
+    res.writeHead(403, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(req.method === "HEAD" ? undefined : '<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width"><title>需要管理员登录</title><main style="max-width:28rem;margin:15vh auto;padding:1rem;font-family:system-ui"><h2>需要管理员登录</h2><p>当前成员账号没有后台访问权限。</p><a href="/admin/login">管理员登录</a>　<a href="/">返回阅读站</a></main></html>');
+    return true;
+  }
   res.writeHead(response.status === 403 ? 403 : 503, { "Content-Type": "text/plain; charset=utf-8" });
   res.end(req.method === "HEAD" ? undefined : response.status === 403 ? "没有访问权限。" : "身份服务暂不可用，请稍后重试。");
   return true;
