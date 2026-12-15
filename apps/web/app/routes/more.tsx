@@ -13,6 +13,7 @@ import { edgeTtl } from "../lib/api.server";
 import { useHydrated } from "../lib/hydration";
 import { webModules } from "../site-modules";
 import { pageMeta } from "../lib/seo";
+import { useSavedCount } from "../features/feed/MemberBookmarks";
 import { useStarred } from "../lib/local-state";
 import { FontSelect } from "../components/shell/FontSelect";
 import { ThemeSwitch } from "../components/shell/ThemeSwitch";
@@ -87,9 +88,11 @@ export default function MorePage() {
   const root = useRouteLoaderData<typeof rootLoader>("root");
   const changelogDot = useChangelogDot(root?.changelogVersion ?? null);
   const starred = useStarred();
+  const saved = useSavedCount();
+  const count = ACCESS ? saved : starred.length;
   const hidden = useHiddenPaths();
   const links = tools().filter((row) => (row.to !== "/agent" || agentInNav) && !hidden.includes(row.to));
-  // The count is this browser's: shown once the page runs here, never in the shared server copy.
+  // Counts become available after hydration for either storage mode.
   const here = useHydrated();
   const Account = webModules().find((m) => m.account)?.account;
   return (
@@ -99,7 +102,7 @@ export default function MorePage() {
       <div className="wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-4 2xl:grid-cols-3">
         <Group>
           {Account && <Account place="me" />}
-          {!ACCESS && <RowLink row={{ to: "/starred", label: L("收藏", "Saved"), icon: <IconBookmark size={20} />, detail: here && starred.length > 0 ? <span className="num">{starred.length}</span> : undefined, nofollow: true }} />}
+          <RowLink row={{ to: "/starred", label: L("收藏", "Saved"), icon: <IconBookmark size={20} />, detail: here && count ? <span className="num">{count}</span> : undefined, nofollow: true }} />
           <li className="flex min-h-[56px] items-center gap-3 px-4 text-ui-body-lg font-medium text-ink">
             <span className="text-ink-3">
               <IconMoon size={20} />

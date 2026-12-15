@@ -5,6 +5,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { WorkOptions } from "pg-boss";
 import type { z } from "zod";
+import type { BookmarkTarget } from "@aihot/contracts/access";
 import type { MentionTarget } from "@aihot/contracts/mentions";
 import type { Brand } from "@aihot/contracts/site";
 import type { Fragment } from "postgres";
@@ -270,6 +271,8 @@ export interface Previewer {
 export type TableRetentionClass = "bounded" | "core" | "pending_removal";
 
 export interface ServerModule {
+  /** Resolve saved keys to currently readable items without persisting a second copy. */
+  bookmarks?: (keys: string[]) => Promise<BookmarkTarget[]>;
   /** Public list queries, used only to omit empty destinations from member navigation. */
   readerLists?: (now: Date) => Record<string, Fragment>;
   /** Its folder under modules/. */

@@ -5,7 +5,7 @@ import { registerAccess } from "./backend/routes.ts";
 
 export const access: ServerModule = {
   name: "access",
-  tables: { access_members: "core", access_sessions: "bounded", access_dingtalk_users: "core" },
+  tables: { access_bookmarks: "core", access_members: "core", access_sessions: "bounded", access_dingtalk_users: "core" },
   httpBefore: registerAccessGuard,
   http: registerAccess,
   indexing: { submit: "deny" },

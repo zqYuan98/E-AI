@@ -11,6 +11,8 @@ import { sha256 } from "@aihot/backend/lib/ids";
 import { stopBoss } from "@aihot/backend/jobs/queue";
 import { buildApp } from "../apps/api/src/app.ts";
 import { access } from "../modules/access/server.ts";
+import { frontier } from "../modules/frontier/server.ts";
+import { syncFeed } from "../modules/frontier/backend/sync.ts";
 import { AccessError, changeMember, createMember, loginMember, memberPrincipal } from "../modules/access/backend/members.ts";
 
 config.siteUrl = "https://inside.invalid";
@@ -18,7 +20,7 @@ config.adminPassword = "test-only admin password 123";
 config.devAdmin = null;
 process.env.SESSION_SECRET = "test-only-access-session-secret";
 let readers = 0;
-installModules([access, { name: "access-test", http: (app) => {
+installModules([access, frontier, { name: "access-test", http: (app) => {
   app.get("/api/access-test/read", async (req, reply) => {
     readers++;
     reply.header("Cache-Control", "public, max-age=3600").header("X-Accel-Expires", "3600").header("ETag", '"test-etag"');
@@ -461,4 +463,44 @@ test("a refused code, a disabled member and a cross-site post get no session", a
   assert.equal(disabled.statusCode, 403);
   assert.match(disabled.json().detail, /已停用/);
   assert.equal(disabled.headers["set-cookie"], undefined);
+});
+
+test("private AI news and bookmarks follow the active account and upstream withdrawals", async () => {
+  const news = "/api/site/frontier";
+  const saved = "/api/access/bookmarks";
+  for (const url of [news, saved, saved + "?keys=1"]) assert.equal((await app.inject({ url })).statusCode, 401);
+  const fresh = () => createMember({ username: `save-${tag()}`, password }, "admin:1");
+  const { cookie, principal } = await memberSession((await fresh()).username);
+  const second = await memberSession((await fresh()).username);
+  const headers = { cookie, origin: config.siteUrl, "x-csrf-token": principal.csrf };
+  const save = (key: string, value: boolean, custom = headers) => app.inject({ method: "POST", url: saved,
+    headers: custom, payload: { key, saved: value, owner: second.principal.id } });
+  const now = new Date(Date.now() - 10_000);
+  const item = { id: "news01", title: "Release", source: { name: "Maker" }, summary: "New tools", discoveredAt: now.toISOString(),
+    attribution: { name: "Feed", url: "https://aihot.news/items/news01" }, links: { original: "https://example.org/news", aihot: "https://aihot.news/items/news01" } };
+  const feed = async (seconds: number, data: object) => syncFeed("news", new Date(+now + 1000 * seconds), async url => {
+    const text = JSON.stringify({ schemaVersion: 1, hasMore: false, count: 1, cursor: "next", ...data });
+    return { notModified: false, cache: {}, response: { url, status: 200, headers: new Headers(), body: Buffer.from(text), truncated: false, text: () => text } };
+  });
+  assert.equal(await feed(0, { items: [item] }), "updated");
+  const list = await app.inject({ url: news + "?q=tools", headers });
+  privateResponse(list);
+  assert.deepEqual(list.json().news, [item]);
+  assert.equal((await save("ai:news01", true, { ...headers, origin: "https://elsewhere.invalid" })).statusCode, 403);
+  assert.equal((await save("ai:news01", true, { ...headers, "x-csrf-token": second.principal.csrf })).statusCode, 403);
+  assert.equal((await save("ai:missing", true)).statusCode, 404);
+  for (let i = 0; i < 2; i++) assert.equal((await save("ai:news01", true)).statusCode, 200);
+  const mine = await app.inject({ url: saved + "?keys=1", headers });
+  privateResponse(mine);
+  assert.deepEqual(mine.json(), { owner: principal.id, keys: ["ai:news01"] });
+  assert.deepEqual((await app.inject({ url: saved, headers: { cookie: second.cookie } })).json(), []);
+  assert.equal((await app.inject({ url: saved, headers })).json()[0].target.href, item.links.original);
+  assert.equal(await feed(130, { changes: [{ op: "remove", id: item.id }] }), "updated");
+  assert.equal((await app.inject({ url: news, headers })).json().total, 0);
+  const withdrawn = await app.inject({ url: saved, headers });
+  assert.equal(withdrawn.json()[0].target, null);
+  assert.ok(!withdrawn.body.includes(item.summary));
+  assert.equal((await save("ai:news01", true)).statusCode, 404);
+  assert.equal((await save("ai:news01", false)).statusCode, 200);
+  assert.deepEqual((await app.inject({ url: saved, headers })).json(), []);
 });

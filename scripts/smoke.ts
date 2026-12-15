@@ -178,7 +178,7 @@ async function runChecks(options: SmokeOptions, mcpOnly: boolean): Promise<Smoke
       else {
         const before = result.failed;
         if (!mcpOnly) {
-          const moved = new Map<string, [number, string]>([["/starred", [302, "/more"]], ["/agent", [302, "/more"]], ["/tenders", [308, "/opportunities"]]]);
+          const moved = new Map<string, [number, string]>([["/agent", [302, "/more"]], ["/tenders", [308, "/opportunities"]]]);
           for (const path of pages.filter((p) => pageGuard(access, p) === "session")) {
             const target = moved.get(path);
             const expect: Expect = target ? (res) => statusProblem(res, target[0], true)

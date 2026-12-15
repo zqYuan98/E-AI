@@ -5,6 +5,7 @@
   "sideEffects": false,
   "dependencies": {
     "@aihot/access": "*",
+    "@aihot/frontier": "*",
     "@aihot/opportunities": "*",
     "@aihot/policy": "*",
     "@aihot/research": "*",

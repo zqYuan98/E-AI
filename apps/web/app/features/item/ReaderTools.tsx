@@ -1,4 +1,3 @@
-import { ACCESS } from "../../lib/access";
 // Phones: the article's own bottom toolbar in place of the tab bar — 收藏,
 // 目录 for long reads (components/ui/OutlineSheet), 分享 and 原文 — sliding away while reading down and
 // back on the way up or at the end; and the sheet of the article's further actions.
@@ -79,17 +78,17 @@ export function ReaderToolbar({ item, originalUrl, originalLabel, onOutline, onS
       aria-label={t("阅读工具", "Reading tools")}
       className={`fixed inset-x-0 bottom-0 z-40 bg-surface/90 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] shadow-[0_-1px_0_var(--line)] backdrop-blur-xl backdrop-saturate-150 transition-transform duration-(--dur-move) lg:hidden ${hidden ? "translate-y-full" : ""}`}
     >
-      <div className={`mx-auto grid h-[50px] max-w-[640px] ${ACCESS ? (onOutline ? "grid-cols-3" : "grid-cols-2") : (onOutline ? "grid-cols-4" : "grid-cols-3")}`}>
-        {!ACCESS && <Tool
+      <div className={`mx-auto grid h-[50px] max-w-[640px] ${onOutline ? "grid-cols-4" : "grid-cols-3"}`}>
+        <Tool
           pressed={star.on}
-          onClick={star.toggle}
+          onClick={star.pending ? undefined : star.toggle}
           label={star.on ? t("已收藏", "Saved") : t("收藏", "Save")}
           icon={
             <span key={star.pulse} className={`flex ${star.pulse ? "anim-bump" : ""}`}>
               <IconBookmark size={22} filled={star.on} />
             </span>
           }
-        />}
+        />
         {onOutline && <Tool onClick={onOutline} label={t("目录", "Contents")} icon={<IconList size={22} />} />}
         <Tool onClick={onShare} label={t("分享", "Share")} icon={<IconShare size={22} />} />
         {originalUrl ? <Tool href={originalUrl} label={originalLabel} icon={<IconExternal size={22} />} /> : <Tool label={originalLabel} icon={<IconExternal size={22} />} />}

@@ -8,6 +8,7 @@ import { adminHandler } from "../../../apps/api/src/routes/admin-auth.ts";
 import { sendProblem } from "../../../apps/api/src/http/respond.ts";
 import { DingtalkRefused, dingtalkLogin, dingtalkUser } from "./dingtalk.ts";
 import { AccessError, SESSION_SECONDS, accessPrincipal, changeMember, changeOwnPassword, createMember, listMembers, loginDingtalk, loginMember, logoutMember, memberPrincipal } from "./members.ts";
+import { savedKeys, savedList, setBookmark } from "./bookmarks.ts";
 import { PasswordBusy } from "./password.ts";
 
 const secure = () => config.siteUrl.startsWith("https://");
@@ -32,10 +33,21 @@ export function registerAccess(app: FastifyInstance): void {
   // Only list availability is shared. A slow publication query must never block sign-in or the admin area.
   const navigation = cached(() => emptyReaderPaths(), { freshMs: 30_000, maxStaleMs: 60_000 });
   app.get("/api/access/navigation", () => navigation.get());
-  app.get("/api/access/session", (req, reply) => respond(req, reply, async () => {
+  async function session(req: FastifyRequest) {
     const principal = await accessPrincipal(req.headers.cookie);
     if (!principal) throw new AccessError(401, "unauthorized", "Sign in first.");
     return principal;
+  }
+  app.get("/api/access/session", (req, reply) => respond(req, reply, () => session(req)));
+  app.get("/api/access/bookmarks", (req, reply) => respond(req, reply, async () => {
+    const { id } = await session(req);
+    return (req.query as { keys?: string }).keys === "1" ? { owner: id, keys: await savedKeys(id) } : await savedList(id);
+  }));
+  app.post("/api/access/bookmarks", { bodyLimit: 1024 }, (req, reply) => respond(req, reply, async () => {
+    const principal = await session(req);
+    if (req.headers["x-csrf-token"] !== principal.csrf) throw new AccessError(403, "forbidden", "Session changed.");
+    const b = body(req);
+    return setBookmark(principal.id, b.key, b.saved);
   }));
   app.post("/api/access/login", { bodyLimit: 8 * 1024 }, (req, reply) => respond(req, reply, async () => {
     const b = body(req);

@@ -6,6 +6,7 @@ import { SourceAvatar } from "../../components/ui/SourceAvatar";
 import { Lightbox } from "../../components/ui/Lightbox";
 import { Picture } from "../../components/ui/Picture";
 import { toggleStar, useIsStarred } from "../../lib/local-state";
+import { useMemberStar } from "./MemberBookmarks";
 import { ACCESS } from "../../lib/access";
 import { useT } from "../../lib/i18n";
 
@@ -61,8 +62,9 @@ export function MediaThumbs({ media, className = "" }: { media: MediaView[]; cla
 
 type Starrable = Pick<FeedItemSummary, "id" | "title" | "summary" | "source" | "publishedAt" | "score" | "selected">;
 
-/** Whether an item is in this browser's 收藏, a toggle, and a counter that bumps when it is added. */
+/** The member site uses account bookmarks. Public readers keep their saves on this device. */
 export function useStar(item: Starrable) {
+  const member = useMemberStar("item:" + item.id);
   const on = useIsStarred(item.id);
   const [pulse, setPulse] = useState(0);
   const toggle = () => {
@@ -72,18 +74,18 @@ export function useStar(item: Starrable) {
     });
     if (added) setPulse((p) => p + 1);
   };
-  return { on, toggle, pulse };
+  return ACCESS ? member : { on, toggle, pulse, pending: false };
 }
 
-/** Bookmark toggle kept in this browser (收藏): 26px, or sized by `className`. */
+/** Bookmark toggle: 26px, or sized by `className`. */
 export function StarButton({ item, className = "size-[26px]" }: { item: Starrable; className?: string }) {
-  const { on, toggle, pulse } = useStar(item);
+  const { on, toggle, pulse, pending } = useStar(item);
   const t = useT();
   const label = on ? t("取消收藏", "Remove from Saved") : t("收藏", "Save");
-  if (ACCESS) return null; // An internal site keeps no bookmarks in the browser.
   return (
     <button
       type="button"
+      disabled={pending} aria-busy={pending}
       aria-pressed={on}
       aria-label={label}
       title={label}
@@ -92,7 +94,7 @@ export function StarButton({ item, className = "size-[26px]" }: { item: Starrabl
         e.stopPropagation();
         toggle();
       }}
-      className={`relative z-10 inline-flex shrink-0 items-center justify-center rounded-control press ${on ? "text-accent" : "text-ink-4 hover:bg-bg-sunk hover:text-ink-2"} ${className}`}
+      className={`relative z-10 inline-flex shrink-0 items-center justify-center rounded-control press disabled:opacity-40 ${on ? "text-accent" : "text-ink-4 hover:bg-bg-sunk hover:text-ink-2"} ${className}`}
     >
       <span key={pulse} className={`flex ${pulse ? "anim-bump" : ""}`}>
         <IconBookmark size={16} filled={on} />

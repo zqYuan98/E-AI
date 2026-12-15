@@ -4,6 +4,23 @@
 // rules. Only the api decides who a request is, from its own session cookies on every request: never from a
 // header a caller sets (x-aihot-ssr, X-Forwarded-*), the caller's address or a shared token.
 
+/** A live view of saved content. The bookmark itself only stores the key. */
+export interface BookmarkTarget {
+  key: string;
+  title: string;
+  source: string;
+  summary?: string | null;
+  href: string | null;
+  external?: boolean;
+  provenance?: unknown;
+}
+
+export interface MemberBookmark {
+  key: string;
+  savedAt: string;
+  target: BookmarkTarget | null;
+}
+
 export type AccessKind = "admin" | "member";
 
 /**

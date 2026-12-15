@@ -51,7 +51,7 @@ const SECTIONS: Section[] = [
 ];
 
 /** Whether an engine page is a way in from the navigation (site.ts NAV.hidden); a hidden page still opens. */
-const inNav = (to: string) => !(ACCESS && (to === "/starred" || to === "/agent")) && !(NAV.hidden as readonly string[]).includes(to);
+const inNav = (to: string) => !(ACCESS && to === "/agent") && !(NAV.hidden as readonly string[]).includes(to);
 export const agentInNav = inNav("/agent");
 export const topicsInNav = inNav("/topics");
 export const hotInNav = inNav("/hot");

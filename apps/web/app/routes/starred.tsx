@@ -1,13 +1,15 @@
-import { redirect } from "react-router";
-import { ACCESS } from "../lib/access";
+import { useLoaderData, useLocation } from "react-router";
+import type { MemberBookmark } from "@aihot/contracts/access";
+import { MemberStar, useMemberStar } from "../features/feed/MemberBookmarks";
+import { PillTabs } from "../components/ui/Tabs";
+import { ACCESS, PRIVATE_HEADERS, useHiddenPaths } from "../lib/access";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router";
 import type { ItemAvailability } from "@aihot/contracts/site";
 import { shortAddresses } from "@aihot/contracts/addresses";
 import { SITE } from "@aihot/site";
 import type { Route } from "./+types/starred";
 import { Collapse } from "../components/ui/Presence";
-import { edgeTtl } from "../lib/api.server";
+import { edgeTtl, loadOr404 } from "../lib/api.server";
 import { useHydrated } from "../lib/hydration";
 import { pageMeta } from "../lib/seo";
 import type { StarredItem } from "@aihot/contracts/sync";
@@ -23,13 +25,13 @@ import { apiIn, L, localeOf, translator, useLocale, useT, type Text, type Transl
 
 export const handle: Screen = { tab: "me", name: L("收藏", "Saved") };
 
-export function loader() {
-  if (ACCESS) throw redirect("/more");
-  return null;
+export async function loader({ request }: Route.LoaderArgs) {
+  if (!ACCESS) return null;
+  return loadOr404<MemberBookmark[]>("/api/access/bookmarks", { request, signal: request.signal });
 }
 
 export function headers() {
-  return edgeTtl(300);
+  return ACCESS ? PRIVATE_HEADERS : edgeTtl(300);
 }
 
 export function meta({ location }: Route.MetaArgs) {
@@ -51,6 +53,11 @@ function reportText(r: ImportReport, t: Translate): string {
 }
 
 export default function StarredPage() {
+  const saved = useLoaderData<typeof loader>();
+  return ACCESS ? <MemberCollection rows={saved ?? []} /> : <BrowserCollection />;
+}
+
+function BrowserCollection() {
   const t = useT();
   const locale = useLocale();
   const starred = useStarred();
@@ -250,5 +257,63 @@ export default function StarredPage() {
         </ul>
       )}
     </div>
+  );
+}
+
+const bookmarkKinds = (t: Translate) => [{ key: "item", label: t("电力资讯", "Power industry") }, { key: "ai", label: t("AI 动态", "AI news") }, { key: "model", label: t("模型", "Models") }];
+
+function MemberCollection({ rows }: { rows: MemberBookmark[] }) {
+  const t = useT();
+  const [filter, setFilter] = useState("");
+  const hidden = useHiddenPaths();
+  const groups = bookmarkKinds(t).filter((g) => rows.some((row) => row.key.startsWith(g.key + ":")));
+  const active = groups.some((g) => g.key === filter) ? filter : "";
+  return (
+    <div className="mx-auto max-w-[var(--page-max-reading)] pb-12">
+      <PhoneBar back={BACK} title={t("我的收藏", "Saved")} />
+      <header className="pb-5 pt-3 lg:pt-1">
+        <h1 data-page-title="" className="text-ui-heading-lg font-semibold text-ink">{t("我的收藏", "Saved")}</h1>
+        <p className="mt-1.5 text-ui-label text-ink-3">{t("收藏随账号同步，只有你能看到。", "Saved items sync with your account and are private to you.")}</p>
+      </header>
+      {groups.length > 1 && <PillTabs layoutId="saved-filter" size="sm" label={t("收藏类别", "Saved categories")} active={active}
+        items={[{ key: "", label: t("全部", "All") }, ...groups]} onSelect={setFilter} />}
+      {!rows.length && <div className="mt-6 rounded-control bg-bg-sunk px-5 py-10 text-center">
+        <IconBookmark size={24} className="mx-auto text-ink-3" />
+        <p className="mt-3 text-ui-body-sm text-ink-2">{t("看到想留着的内容，点一下书签就能在这里找到。", "Tap the bookmark on something you want to keep. It will show up here.")}</p>
+        <div className="mt-4 flex justify-center gap-6 text-ui-label text-accent">
+          <Link to="/">{t("看电力精选", "Power highlights")}</Link>
+          {!hidden.includes("/ai") && <Link to="/ai">{t("看 AI 前沿", "AI updates")}</Link>}
+        </div>
+      </div>}
+      <ul className="divide-y divide-line-soft">
+        {rows.filter((row) => !active || row.key.startsWith(active + ":")).map((row) => <MemberRow row={row} key={row.key} />)}
+      </ul>
+    </div>
+  );
+}
+
+function MemberRow({ row }: { row: MemberBookmark }) {
+  const t = useT();
+  const star = useMemberStar(row.key, true);
+  const item = row.target;
+  const label = bookmarkKinds(t).find((g) => row.key.startsWith(g.key + ":"))?.label;
+  if (!item && !star.on) return null;
+  return (
+    <li className="flex items-start gap-2 py-4">
+      <div className={`min-w-0 flex-1 break-words ${star.on ? "" : "opacity-60"}`}>
+        <p className="mb-1 text-ui-caption-lg text-ink-3">
+          {[label, item?.source, star.on ? fullDateTime(row.savedAt) + t(" 收藏", " saved") : t("已取消，点书签恢复", "Removed. Tap to restore.")].filter(Boolean).join(" · ")}
+        </p>
+        {item ? <>
+          <h2 className="text-ui-body-lg font-semibold text-ink">
+            {!item.href ? item.title : item.external
+              ? <a href={item.href} rel="noopener noreferrer" target="_blank" className="hover:text-accent">{item.title} ↗</a>
+              : <Link to={item.href} className="hover:text-accent">{item.title}</Link>}
+          </h2>
+          {item.summary && <p className="mt-1.5 text-ui-body-sm leading-relaxed text-ink-2">{item.summary}</p>}
+        </> : <p className="text-ui-body-sm text-ink-3">{t("内容已下架或暂时不可用", "Removed or temporarily unavailable")}</p>}
+      </div>
+      <MemberStar target={row.key} initial label={item?.title ?? t("不可用的内容", "Unavailable item")} />
+    </li>
   );
 }

@@ -2,6 +2,7 @@ import {
   isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData, useLocation, useNavigation, useRevalidator, useRouteError, useRouteLoaderData, type ShouldRevalidateFunction,
 } from "react-router";
 import { pageGuard } from "@aihot/contracts/access";
+import { MemberBookmarks } from "./features/feed/MemberBookmarks";
 import { ACCESS } from "./lib/access";
 import { requireAccess } from "./lib/access.server";
 import { adminGet } from "./lib/admin.server";
@@ -158,7 +159,7 @@ export default function App() {
   }, []);
   // The admin has its own chrome.
   if (/^\/admin(?:\/|$)/i.test(pathname) || (ACCESS && pageGuard(ACCESS, pathname) === "open")) return <Outlet />;
-  return (
+  const shell = (
     <>
       <SiteShell changelogVersion={meta.changelogVersion}>
         <Outlet />
@@ -166,6 +167,7 @@ export default function App() {
       {webModules().map((m) => m.root?.Bottom && <m.root.Bottom key={m.name} />)}
     </>
   );
+  return meta.principal ? <MemberBookmarks key={meta.principal.id} principal={meta.principal}>{shell}</MemberBookmarks> : shell;
 }
 
 export function ErrorBoundary() {
