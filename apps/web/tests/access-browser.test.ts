@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { before, after, test } from "node:test";
 import { chromium, webkit, expect, type Browser, type BrowserContext } from "@playwright/test";
-import { startWebServer, type WebServer } from "./web-server.ts";
+import { startWebServer, waitForHydration, type WebServer } from "./web-server.ts";
 
 let web: WebServer;
 let chrome: Browser;
@@ -86,6 +86,8 @@ async function login(context: BrowserContext, user = "member-a") {
   await page.getByLabel("密码", { exact: true }).fill("fixture-password");
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByRole("region", { name: "当前成员" })).toContainText(user === "member-a" ? "成员甲" : "成员乙");
+  // The member name is server-rendered. Exercise client navigation only once the redirected page is ready.
+  await waitForHydration(page);
   return page;
 }
 

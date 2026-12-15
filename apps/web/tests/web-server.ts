@@ -122,5 +122,9 @@ export async function startWebServer(api: Server, env: NodeJS.ProcessEnv = {}, m
  */
 export async function visit(page: Page, url: string): Promise<void> {
   await page.goto(url);
+  await waitForHydration(page);
+}
+
+export async function waitForHydration(page: Page): Promise<void> {
   await page.waitForFunction(() => (globalThis as { __reactRouterDataRouter?: DataRouter }).__reactRouterDataRouter?.state.initialized);
 }
