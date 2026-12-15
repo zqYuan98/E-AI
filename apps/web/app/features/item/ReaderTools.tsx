@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Sheet } from "../../components/ui/Sheet";
 import { IconBookmark, IconExternal, IconList, IconShare } from "../../components/icons";
+import { ACCESS } from "../../lib/access";
 import { useStar } from "../feed/parts";
 import type { FeedItemSummary } from "@aihot/contracts/site";
 import { useT } from "../../lib/i18n";
@@ -68,7 +69,7 @@ export function ReaderToolbar({ item, originalUrl, originalLabel, onOutline, onS
   originalLabel: string;
   /** Long reads: opens the outline. */
   onOutline?: () => void;
-  onShare: () => void;
+  onShare?: () => void;
 }) {
   const t = useT();
   const hidden = useReadingDown();
@@ -78,7 +79,7 @@ export function ReaderToolbar({ item, originalUrl, originalLabel, onOutline, onS
       aria-label={t("阅读工具", "Reading tools")}
       className={`fixed inset-x-0 bottom-0 z-40 bg-surface/90 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] shadow-[0_-1px_0_var(--line)] backdrop-blur-xl backdrop-saturate-150 transition-transform duration-(--dur-move) lg:hidden ${hidden ? "translate-y-full" : ""}`}
     >
-      <div className={`mx-auto grid h-[50px] max-w-[640px] ${onOutline ? "grid-cols-4" : "grid-cols-3"}`}>
+      <div className={`mx-auto grid h-[50px] max-w-[640px] grid-flow-col auto-cols-fr`}>
         <Tool
           pressed={star.on}
           onClick={star.pending ? undefined : star.toggle}
@@ -90,7 +91,7 @@ export function ReaderToolbar({ item, originalUrl, originalLabel, onOutline, onS
           }
         />
         {onOutline && <Tool onClick={onOutline} label={t("目录", "Contents")} icon={<IconList size={22} />} />}
-        <Tool onClick={onShare} label={t("分享", "Share")} icon={<IconShare size={22} />} />
+        {onShare && <Tool onClick={onShare} label={ACCESS ? t("分享原文", "Share original") : t("分享", "Share")} icon={<IconShare size={22} />} />}
         {originalUrl ? <Tool href={originalUrl} label={originalLabel} icon={<IconExternal size={22} />} /> : <Tool label={originalLabel} icon={<IconExternal size={22} />} />}
       </div>
     </nav>

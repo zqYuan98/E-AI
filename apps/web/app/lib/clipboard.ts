@@ -1,3 +1,21 @@
+import { SHARE_HOSTS } from "@aihot/site";
+
+// A member can forward a public original, never a generated page, private document or signed URL.
+export function publicOriginal(raw: string | null | undefined, origin: string): string | null {
+  if (!raw) return null;
+  let url: URL;
+  try { url = new URL(raw); } catch { return null; }
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.port || url.hash
+    || !SHARE_HOSTS.has(url.hostname) || url.hostname === new URL(origin).hostname) return null;
+  if (/%|\/\//.test(url.pathname) || /\/(?:auth|oauth|login|invite|redirect|session|reset|token|settings|admin|account|private|share)(?:[/.]|$)/i.test(url.pathname)) return null;
+  if (url.hostname === "x.com" && !/^\/\w+\/status\/\d+\/?$/.test(url.pathname)) return null;
+  if (url.hostname === "mp.weixin.qq.com" && !url.pathname.startsWith("/s/")) return null;
+  for (const [key, value] of url.searchParams) {
+    if (!/^(?:id|articleId|newsId|noticeId|docId|contentId|infoId|p|v)$/i.test(key) || !/^[\w.-]{1,64}$/.test(value)) return null;
+  }
+  return url.href;
+}
+
 /**
  * Copies text; in-app browsers without the async clipboard (WeChat and the like) fall back to a selection
  * copy. Rejects when neither copies.

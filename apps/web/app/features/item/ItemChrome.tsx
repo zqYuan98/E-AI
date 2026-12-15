@@ -12,7 +12,8 @@ import { SameEventBadge, SelectedBadge } from "../../components/ui/Badge";
 import { MentionText } from "../../components/ui/MentionText";
 import { Presence } from "../../components/ui/Presence";
 import { ScoreLabel, shownScore } from "../../components/ui/Score";
-import { copyText } from "../../lib/clipboard";
+import { ACCESS } from "../../lib/access";
+import { copyText, publicOriginal } from "../../lib/clipboard";
 import { localizePath, translator, useLocale, useT, type Locale } from "../../lib/i18n";
 import { siteUrl } from "../../lib/seo";
 import { ReaderToolbar } from "./ReaderTools";
@@ -49,20 +50,21 @@ export function sharesBySheet(): boolean {
 }
 
 /** 分享: the system share sheet where there is one; otherwise, or when it fails other than by the reader cancelling, the link is copied. */
-export async function shareOrCopy(item: Pick<SiteItemDetail, "id" | "title">, locale: Locale, notify: (text: string, problem?: boolean) => void): Promise<void> {
+export async function shareOrCopy(item: Pick<SiteItemDetail, "id" | "title"> & { links?: { original?: string | null } }, locale: Locale, notify: (text: string, problem?: boolean) => void): Promise<void> {
   const t = translator(locale);
-  const url = `${siteUrl()}${localizePath(`/items/${item.id}`, locale)}`;
+  const url = ACCESS ? publicOriginal(item.links?.original, siteUrl()) : `${siteUrl()}${localizePath(`/items/${item.id}`, locale)}`;
+  if (!url) return;
   if (sharesBySheet()) {
     try {
-      await navigator.share({ title: item.title, url });
+      await navigator.share(ACCESS ? { url } : { title: item.title, url });
       return;
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
     }
   }
   try {
-    await copyText(`${item.title}\n${url}`);
-    notify(t("链接已复制", "Link copied"));
+    await copyText(ACCESS ? url : `${item.title}\n${url}`);
+    notify(ACCESS ? t("已复制原文链接", "Original link copied") : t("链接已复制", "Link copied"));
   } catch {
     notify(t("复制失败", "Couldn't copy"), true);
   }
@@ -109,7 +111,7 @@ export function ItemPreview({ preview }: { preview: FeedItemSummary }) {
         back={{ to: preview.selected ? "/" : "/all", label: preview.selected ? t("精选", "Top Picks") : t("全部", "All") }}
         title={isPost ? preview.x!.authorName : preview.title}
         actions={
-          <BarButton label={t("更多操作", "More actions")} disabled className="disabled:opacity-40">
+          !ACCESS && <BarButton label={t("更多操作", "More actions")} disabled className="disabled:opacity-40">
             <IconMore size={22} />
           </BarButton>
         }
@@ -147,7 +149,7 @@ export function ItemPreview({ preview }: { preview: FeedItemSummary }) {
       <ReaderToolbar
         item={preview}
         originalLabel={isX ? t("原推", "View on X") : t("原文", "Original")}
-        onShare={() => void shareOrCopy(preview, locale, setToast)}
+        onShare={ACCESS ? undefined : () => void shareOrCopy(preview, locale, setToast)}
       />
       <Toast text={toast} />
     </div>

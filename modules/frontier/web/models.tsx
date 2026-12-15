@@ -12,7 +12,7 @@ import { boards, type Catalog, type Board, type ModelEntry, type ModelDetail } f
 import { yuanPrice } from "../types.ts";
 import { Count, Empty, Search, Toggle, ToolPage, actionClass, useChange, useFilters } from "./shared";
 
-export const handle = { home: "me", name: "模型榜" };
+export const handle = { home: "frontier", name: "模型榜" };
 export const headers = () => PRIVATE_HEADERS;
 export function meta() {
   return pageMeta({ locale: "zh", title: "模型榜", path: "/models", noindex: true });

@@ -1,13 +1,13 @@
 import { ACCESS, useHiddenPaths } from "../lib/access";
 import { type ReactNode } from "react";
 import { useRouteLoaderData } from "react-router";
-import { POLICY, SITE } from "@aihot/site";
+import { NAV, POLICY, SITE } from "@aihot/site";
 import { ENGLISH } from "@aihot/contracts/english";
 import type { Route } from "./+types/more";
 import type { loader as rootLoader } from "../root";
 import { useChangelogDot } from "../components/shell/Sidebar";
 import { PhoneBar } from "../components/shell/PhoneBar";
-import { agentInNav, topicsInNav } from "../components/shell/nav";
+import { agentInNav, tabs, topicsInNav } from "../components/shell/nav";
 import type { Screen } from "../components/shell/screens";
 import { edgeTtl } from "../lib/api.server";
 import { useHydrated } from "../lib/hydration";
@@ -50,7 +50,7 @@ const agentWays = () => [...webModules().flatMap((m) => m.agentWays ?? []), "MCP
 /** The modules' tools first, then the engine's. */
 const tools = (): Row[] => [
   ...webModules().flatMap((m) => m.tools ?? []),
-  ...(topicsInNav ? [{ to: "/topics", label: L("主题", "Topics"), icon: <IconGrid size={20} /> }] : []),
+  ...(topicsInNav ? [{ to: "/topics", label: ACCESS ? L(NAV.topicIndexLabel, "Topic index") : L("主题", "Topics"), icon: <IconGrid size={20} /> }] : []),
   { to: "/agent", label: L("Agent 接入", "For Agents"), icon: <IconPlug size={20} />, detail: agentWays().slice(0, 3).join(" · ") },
 ];
 
@@ -94,7 +94,8 @@ export default function MorePage() {
   const entries = tools().filter((row) => (row.to !== "/agent" || agentInNav) && !hidden.includes(row.to));
   const modelTools = entries.filter(row => ["/models", "/resets", "/free-tokens"].includes(row.to));
   const claims = entries.find(row => row.to === "/claims");
-  const links = entries.filter(row => row !== claims && !modelTools.includes(row));
+  const primary = ACCESS ? tabs(locale, hidden).flatMap(t => [t.to, ...(t.covers ?? [])]) : [];
+  const links = entries.filter(row => row !== claims && !modelTools.includes(row) && !primary.includes(row.to));
   // Counts become available after hydration for either storage mode.
   const here = useHydrated();
   const Account = webModules().find((m) => m.account)?.account;

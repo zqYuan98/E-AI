@@ -32,12 +32,18 @@ test("a partial snapshot stays hidden, edits apply in order and a broken page ca
   assert.equal((await briefing({})).total, 0);
   assert.deepEqual(await bookmarks(["ai:a"]), []);
   assert.equal(await syncFeed("news", at(2), reply({
-    ...page, cursor: "later", hasMore: false, count: 2, items: [{ ...item, id: "b" }, { ...item, id: "c", summary: "AIHOT service news" }],
+    ...page, cursor: "later", hasMore: false, count: 2, items: [{ ...item, id: "b", category: "paper", summary: "电网调度" }, { ...item, id: "c", category: "paper", summary: "AIHOT service news" }],
   })), "updated");
   assert.equal(new URL(calls.at(-1)!.url).searchParams.get("page"), "p2");
   assert.equal((await briefing({ q: "AIHOT" })).total, 0);
   assert.deepEqual(await bookmarks(["ai:c"]), []);
   assert.equal((await briefing({})).total, 2);
+  const power = await briefing({ kind: "power", q: "Maker", page: "20" });
+  assert.deepEqual(power.news.map(n => n.id), ["b"]);
+  assert.equal(power.page, 1);
+  assert.equal(power.facets.find(f => f.key === "paper")?.count, 1);
+  assert.equal((await briefing({ kind: "paper", q: "First" })).total, 0);
+  assert.equal((await briefing({ kind: "toString" })).total, 2);
   const delta = { schemaVersion: 1, hasMore: false, cursor: "end", count: 2, changes: [
     { op: "remove", id: "b" }, { op: "upsert", item: { ...item, title: "Revised" } },
   ] };

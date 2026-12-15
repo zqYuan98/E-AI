@@ -127,6 +127,8 @@ export interface WebModule {
   };
   /** The email of the reader signed in in this browser, or null (read after hydration). */
   signedInEmail?: () => string | null;
+  /** Optional short, server-rendered introduction above the default member timeline. */
+  featured?: { path: string; Intro: ComponentType<{ data: unknown }> };
   /** Desktop sidebar: entries in a section between the engine's 内容 and its last one (关于, 更新日志…); modules sharing sectionKey (or section title) share it. */
   sidebar?: SidebarSection | SidebarSection[];
   /** Where to repeat a keyword search in a specialist list. */

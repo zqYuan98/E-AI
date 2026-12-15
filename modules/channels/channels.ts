@@ -46,8 +46,8 @@ export const CHANNELS = {
     autoTopics: true,
     searchHint: "搜标题和摘要，例如 虚拟电厂",
     defaults: {
-      title: "行业热点",
-      lead: "电力 AI 的场景落地、大模型、算电协同、产业和研究动态。热门话题按最近一周的报道量自动更新。",
+      title: "电力专业",
+      lead: "按专业跟进电力 AI 应用。收藏常看的方向，下次从精选页直达。",
       rows: [{ label: "主题", chips: tags("智能体", "知识库/RAG", "数字孪生", "电力机器人", "功率预测") }],
     },
   },
@@ -64,9 +64,25 @@ export const CHIP_TAGS: readonly string[] = [...CATEGORY_TAGS, ...TOPIC_TAGS, ..
 /** 自动话题只从主题标签里来。 */
 export const AUTO_TOPIC_TAGS: readonly string[] = TOPIC_TAGS;
 
+// Stable bookmark IDs for shortcuts into the site's existing tag vocabulary.
+export const PROFESSIONS = {
+  dispatch: "调度", transmission: "输电", substation: "变电", distribution: "配网", metering: "计量/用电",
+  service: "营销客服", inspection: "智能巡检", maintenance: "设备运维", safety: "安全生产",
+  construction: "基建施工", quality: "质量管控", renewable: "新能源", storage: "储能",
+  generation: "功率预测", load: "负荷预测", market: "电力市场", virtual: "虚拟电厂",
+  cybersecurity: "网络与数据安全", computing: "算力/数据中心",
+} as const satisfies Record<string, (typeof TOPIC_TAGS)[number]>;
+export const fieldId = (tag: string) => Object.keys(PROFESSIONS).find(id => PROFESSIONS[id as keyof typeof PROFESSIONS] === tag);
+export const fieldUrl = (tag: string) => "/trends?tag=" + encodeURIComponent(tag);
+export interface Field {
+  tag: string; recent: number; total: number;
+  lead: { id: string; title: string; at: string } | null;
+}
+
 /** 页面拿到的一个频道：后台改过的文字和筛选项，以及自动话题。 */
 export interface ChannelView extends ChannelText {
   key: ChannelKey;
+  fields?: Field[];
   topics: Array<{ tag: string; recent: number; before: number }>;
 }
 
@@ -102,6 +118,7 @@ export function readQuery(key: ChannelKey, view: ChannelView, params: URLSearchP
   const asked = params.get("category") ?? "";
   const category = (def.categories as readonly string[]).includes(asked) ? asked : def.categories.length > 1 ? null : def.categories[0]!;
   const offered = new Set([...view.rows.flatMap((r) => r.chips.map((c) => c.tag)), ...view.topics.map((t) => t.tag)]);
+  if (key === "trends") for (const tag of Object.values(PROFESSIONS)) offered.add(tag);
   const tag = offered.has(params.get("tag") ?? "") ? params.get("tag") : null;
   const q = params.get("q")?.trim().slice(0, 200) || null;
   const page = Math.min(Math.max(Number(params.get("page")) || 1, 1), 50);

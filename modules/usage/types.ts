@@ -26,6 +26,7 @@ export interface UsageReport {
   timeline: UsageEntry[];
   /** 范围内访问最多的页面。 */
   topPages: UsagePage[];
+  sections: { name: string; visitors: number; returning: number; views: number }[];
   /** 有过访问的成员，最近访问的在前；views 和 days 只数范围内的。 */
   members: UsageActivity[];
   retentionDays: number;

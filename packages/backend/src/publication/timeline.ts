@@ -6,18 +6,20 @@
 import { isCacheNotifyConnected, matchesCacheScope, registerLocalCacheInvalidator } from "../lib/cache-notify.ts";
 import type { GroupInfo, GroupReport, TimelineCard, TimelineFilters, TimelineResponse } from "@aihot/contracts/site";
 import { BEIJING_TIMEZONE, beijingDate, beijingMidnight } from "@aihot/contracts/time";
+import type { CategoryKey } from "@aihot/contracts/taxonomy";
 import { sql } from "../db.ts";
 import { cachedByKey } from "../lib/cache.ts";
 import { pickRepresentative, REPRESENTATIVE_COLUMNS, type RepresentativeRow } from "./representative.ts";
 import { decodeCursor, encodeCursor, InvalidCursorError, queryBinding } from "../lib/cursor.ts";
 import {
-  ITEM_COLUMNS, ITEM_FROM, categoryCondition, channelCondition, tagCondition, toFeedItemSummary,
+  ITEM_COLUMNS, ITEM_FROM, categoriesCondition, categoryCondition, channelCondition, tagCondition, toFeedItemSummary,
   type ItemRow,
 } from "./items.ts";
 import { publicSourceName } from "./rules.ts";
 import { compositeCondition, digestStory, evidenceCondition, foldableSelectionCondition, listedCondition, ownFactEvidenceCondition, selectedCondition } from "./scope.ts";
 
 export interface TimelineQuery extends TimelineFilters {
+  categories?: readonly CategoryKey[];
   cursor?: string | null;
   limit?: number;
   now?: Date;
@@ -42,11 +44,11 @@ const CURSOR = "tl3";
 const beijingDaySql = (at: ReturnType<typeof sql>) => sql`to_char(${at} AT TIME ZONE ${BEIJING_TIMEZONE}, 'YYYY-MM-DD')`;
 
 function filterSql(q: TimelineQuery) {
-  return sql`${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(q.tag)}`;
+  return sql`${channelCondition(q.channel)} ${categoryCondition(q.category)} ${categoriesCondition(q.categories)} ${tagCondition(q.tag)}`;
 }
 
 function binding(q: TimelineQuery): string {
-  return queryBinding({ c: q.channel, k: q.category, t: q.tag });
+  return queryBinding({ c: q.channel, k: q.category, t: q.tag, ...(q.categories?.length ? { ks: q.categories.join(",") } : {}) });
 }
 
 /**

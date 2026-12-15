@@ -85,6 +85,12 @@ export default function UsageAdmin() {
     { key: "page", label: "页面", render: (e) => <div className="min-w-0"><div className="truncate">{e.title || e.path}</div><div className="truncate text-ui-caption-md text-ink-4">{e.path}</div></div> },
     { key: "device", label: "设备", render: (e) => DEVICE[e.device] },
   ];
+  const sectionColumns: Column<UsageReport["sections"][number]>[] = [
+    { key: "name", label: "栏目", render: s => s.name },
+    { key: "visitors", label: "人数", align: "right", render: s => s.visitors },
+    { key: "returning", label: "回访人数", align: "right", render: s => s.returning },
+    { key: "views", label: "访问次数", align: "right", render: s => s.views },
+  ];
   const pageColumns: Column<UsagePage>[] = [
     { key: "page", label: "页面", render: (p) => <div className="min-w-0"><div className="truncate">{p.title || p.path}</div><div className="truncate text-ui-caption-md text-ink-4">{p.path}</div></div> },
     { key: "views", label: "访问次数", align: "right", render: (p) => <span className="num">{p.views}</span> },
@@ -115,6 +121,10 @@ export default function UsageAdmin() {
           <Stat label="平均每天" value={Math.round(report.totals.views / report.trend.length)} hint="次" />
         </div>
 
+        <Card title="各栏目访问与回访">
+          <p className="mb-3 text-ui-label leading-relaxed text-ink-3">近 {Math.min(range, RAW_DAYS)} 天，至少在两个不同日期访问同一栏目的成员计为回访。资讯详情单独统计，改版前的行业热点归入电力专业。</p>
+          <DataTable rows={report.sections} columns={sectionColumns} rowKey={s => s.name} dense empty="还没有栏目访问记录" />
+        </Card>
         <Card title="每天的访问次数">
           <TrendBars trend={report.trend} />
         </Card>

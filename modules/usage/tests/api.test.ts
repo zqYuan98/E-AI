@@ -11,6 +11,7 @@ import { installModules } from "@aihot/backend/modules";
 import { stopBoss } from "@aihot/backend/jobs/queue";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import { access } from "../../access/server.ts";
+import { recordVisit, usageReport } from "../backend/store.ts";
 import { usage } from "../server.ts";
 import type { UsageReport } from "../types.ts";
 
@@ -93,4 +94,16 @@ test("only a real admin reads the report and exports; an export is audited", asy
   assert.ok(audited && audited.after.rows >= 1);
 
   assert.equal((await app.inject({ url: "/api/admin/usage/export?from=2026-01-01&to=2026-12-31", headers: { cookie: admin.cookie } })).statusCode, 400, "a year is too long to export in one go");
+});
+
+test("section retention counts distinct Beijing days, not repeat clicks or another section", async () => {
+  const today = new Date("2026-05-09T05:00:00Z");
+  for (const [path, ago] of [["/ai", 0], ["/ai", 0], ["/ai", 1], ["/models", 0], ["/models", 7]] as const) {
+    await recordVisit(member, { path, title: "栏目", device: "desktop" }, new Date(+today - ago * 86400000));
+  }
+  const report = await usageReport({ range: 7 }, today);
+  assert.deepEqual([...report.sections], [
+    { name: "AI 前沿", visitors: 1, returning: 1, views: 3 },
+    { name: "模型工具", visitors: 1, returning: 0, views: 1 },
+  ]);
 });

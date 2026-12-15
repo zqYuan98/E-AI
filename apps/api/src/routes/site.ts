@@ -91,6 +91,12 @@ export function registerSite(app: FastifyInstance) {
   }));
 }
 
+function parsedCategories(value?: string) {
+  const categories = value ? value.split(",").slice(0, 20) : [];
+  if (!categories.every(isCategoryKey)) throw new BadRequest("invalid categories");
+  return categories as CategoryKey[];
+}
+
 /** What readers read, in one language: the lists, articles, events, the hot ranking, reports and topics. */
 function registerReading(app: FastifyInstance, lang: Locale, base: string) {
   const en = lang === "en";
@@ -106,9 +112,10 @@ function registerReading(app: FastifyInstance, lang: Locale, base: string) {
     const q = looseQuery(req);
     const filters = parseFilters(q);
     const limit = clampedInt(q.limit, 1, 40, 20);
-    const unfiltered = filters.channel === "all" && !filters.category && !filters.tag && !q.cursor;
+    const categories = parsedCategories(q.categories);
+    const unfiltered = !categories.length && filters.channel === "all" && !filters.category && !filters.tag && !q.cursor;
     const [data, hot] = await Promise.all([
-      loadTimeline({ ...filters, cursor: q.cursor || null, limit }),
+      loadTimeline({ ...filters, categories, cursor: q.cursor || null, limit }),
       unfiltered ? loadHotStrip() : null,
     ]);
     // Any cache in front and the home page built from this answer share one absolute deadline.
@@ -122,9 +129,8 @@ function registerReading(app: FastifyInstance, lang: Locale, base: string) {
     const page = clampedInt(q.page, 1, 50, 1);
     const search = q.q?.trim() ? q.q.trim().slice(0, 200) : null;
     const tab = q.tab === "relevance" ? "relevance" : "time";
-    const categories = q.categories ? q.categories.split(",").slice(0, 20) : [];
-    if (!categories.every(isCategoryKey)) throw new BadRequest("invalid categories");
-    return send(req, reply, await loadPool({ ...filters, categories: categories as CategoryKey[], q: search, tab, page }), english.pool, { etagPrefix: "pool", cacheControl: "public, max-age=60, s-maxage=60" });
+    const categories = parsedCategories(q.categories);
+    return send(req, reply, await loadPool({ ...filters, categories, q: search, tab, page }), english.pool, { etagPrefix: "pool", cacheControl: "public, max-age=60, s-maxage=60" });
   }));
 
   // An English page reads an article's original: no body is translated into English.
@@ -189,7 +195,7 @@ function registerReading(app: FastifyInstance, lang: Locale, base: string) {
     const q = looseQuery(req);
     // The facts folded into the same timeline row, as the row names them; anything else is not a fact's id.
     const also = [...new Set((q.also ?? "").split(",").filter((id) => /^[A-Za-z0-9_-]{6,40}$/.test(id)))].sort().slice(0, MAX_ALSO_FACTS);
-    const data = await loadGroupReports({ factPublicId: (req.params as { factId: string }).factId, ...(also.length ? { also } : {}), ...parseFilters(q) });
+    const data = await loadGroupReports({ factPublicId: (req.params as { factId: string }).factId, ...(also.length ? { also } : {}), ...parseFilters(q), categories: parsedCategories(q.categories) });
     if (!data) return sendProblem(req, reply, { status: 404, code: "not_found", detail: "reading group unavailable" });
     return reply.header("Cache-Control", "no-store").send(await shown(data, english.groupReports));
   }));

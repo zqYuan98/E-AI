@@ -16,7 +16,8 @@ import { articleLd, breadcrumbLd, pageMeta, siteUrl, titled } from "../lib/seo";
 import { useHydrated } from "../lib/hydration";
 import { fullDateTime, timeAgo } from "../lib/format";
 import { markRead } from "../lib/local-state";
-import { copyText } from "../lib/clipboard";
+import { ACCESS } from "../lib/access";
+import { copyText, publicOriginal } from "../lib/clipboard";
 import { SameEventBadge, SelectedBadge } from "../components/ui/Badge";
 import { ScoreLabel, shownScore } from "../components/ui/Score";
 import { PillTabs } from "../components/ui/Tabs";
@@ -228,11 +229,13 @@ function ItemView({ item, followups, arrived = false }: Loaded & { arrived?: boo
     setPosterRequested(true);
     setPosterOpen(true);
   };
+  const publicUrl = ACCESS ? publicOriginal(item.links.original, siteUrl()) : null;
   const share = () => void shareOrCopy(item, locale, setToast);
   const copyLink = async () => {
     try {
-      await copyText(`${siteUrl()}${localizePath(`/items/${item.id}`, locale)}`);
-      setToast(t("链接已复制", "Link copied"));
+      if (ACCESS && !publicUrl) return;
+      await copyText(publicUrl ?? `${siteUrl()}${localizePath(`/items/${item.id}`, locale)}`);
+      setToast(ACCESS ? t("已复制原文链接", "Original link copied") : t("链接已复制", "Link copied"));
     } catch {
       setToast(t("复制失败", "Couldn't copy"), true);
     }
@@ -287,7 +290,7 @@ function ItemView({ item, followups, arrived = false }: Loaded & { arrived?: boo
     />
   );
   // One source of truth for secondary article actions: desktop renders them in a dropdown menu, phones in a bottom sheet.
-  const itemActions: ItemActionSpec[] = [
+  const itemActions: ItemActionSpec[] = ACCESS ? [] : [
     ...(sharesBySheet() ? [{ key: "share", label: t("分享链接", "Share link"), icon: (s: number) => <IconShare size={s} />, onSelect: share, menuOnly: true }] : []),
     { key: "poster", label: t("生成分享海报", "Share as image"), icon: (s) => <IconImage size={s} />, onSelect: openPoster },
     { key: "copy", label: t("复制链接", "Copy link"), icon: (s) => <IconCopy size={s} />, onSelect: () => void copyLink() },
@@ -297,7 +300,11 @@ function ItemView({ item, followups, arrived = false }: Loaded & { arrived?: boo
         : { key: "markdown", label: t("导出 Markdown", "Export as Markdown"), icon: (s: number) => <IconDownload size={s} />, href: `/items/${item.id}/markdown`, download: true }]
       : []),
   ];
-  const moreMenu = (
+  const moreMenu = ACCESS ? publicUrl && (
+    <button type="button" className="press inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-ui-label text-accent hover:bg-bg-sunk" onClick={copyLink}>
+      <IconCopy size={16} />{t("复制原文链接", "Copy original link")}
+    </button>
+  ) : (
     <Menu label={t("更多操作", "More actions")} trigger={<IconMore size={18} />}>
       {(close) => (
         <>
@@ -411,7 +418,7 @@ function ItemView({ item, followups, arrived = false }: Loaded & { arrived?: boo
         back={{ to: item.selected ? "/" : "/all", label: item.selected ? t("精选", "Top Picks") : t("全部", "All") }}
         title={isPost ? item.x!.authorName : item.title}
         actions={
-          <BarButton label={t("更多操作", "More actions")} onClick={() => setActionsOpen(true)}>
+          phoneActions.length > 0 && <BarButton label={t("更多操作", "More actions")} onClick={() => setActionsOpen(true)}>
             <IconMore size={22} />
           </BarButton>
         }
@@ -578,7 +585,7 @@ function ItemView({ item, followups, arrived = false }: Loaded & { arrived?: boo
         originalUrl={item.links.original}
         originalLabel={isX ? t("原推", "View on X") : t("原文", "Original")}
         onOutline={showOutline ? () => setOutlineOpen(true) : undefined}
-        onShare={share}
+        onShare={!ACCESS || publicUrl ? share : undefined}
       />
       {showOutline && <OutlineSheet open={outlineOpen} onClose={() => setOutlineOpen(false)} outline={item.outline} />}
       <ActionsSheet open={actionsOpen} onClose={() => setActionsOpen(false)} rows={phoneActions} />

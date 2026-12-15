@@ -71,7 +71,7 @@ export async function listTenders(filters: TenderFilters, now = new Date()): Pro
       count(*) FILTER (WHERE ${inView("call")} AND NOT ${open})::int AS past_call
     ${base} ${regionCondition} ${qCondition}`;
   const archived = (key: TenderView) => key === "open" ? counts?.past_open : key === "call" ? counts?.past_call : 0;
-  if (!f.view && !past && !q && !region) view = VIEWS.find((key) => counts?.[key]) ?? view;
+  if (!f.view && !past && !region) view = VIEWS.find((key) => counts?.[key]) ?? view;
   const regions = await sql<Array<{ region: string; count: number }>>`
     SELECT t.region, count(*)::int AS count ${base} AND ${inView(view)} ${timed(view) && !past ? sql`AND ${open}` : sql``} AND t.region IS NOT NULL ${qCondition}
     GROUP BY t.region`;

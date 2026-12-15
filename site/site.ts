@@ -127,10 +127,15 @@ export const POLICY = {
 
 /** 导航（电脑侧栏、手机底栏、“我的”页）。 */
 export const NAV = {
+  /** 内部站首页单列商机。分类、搜索、报告和全量列表仍收录这些报道。 */
+  separateFromHome: ["procurement"] as readonly string[],
+  /** 两个栏目都有内容时，手机底栏先放 AI 前沿，专业仍可从精选直达。 */
+  mobileChoice: { preferred: "frontier", fallback: "trends" },
+  topicIndexLabel: "主题索引",
   /**
    * 不放进导航的引擎入口，目前只支持热点榜（"/hot"）和主题（"/topics"）。页面照样能打开；原来回到它的返回按钮和链接改回精选，
    * 写 "/hot" 时首页也不放当前热点。
-   * 本站热点榜要两家以上信源同报一件事才上榜，电力 AI 很少有，所以收起来，导航里由频道“行业热点”（/trends）接替。
+   * 本站热点榜要两家以上信源同报一件事才上榜，电力 AI 很少有，所以收起来，内部站从“电力专业”进入热门话题。
    */
   hidden: ["/hot"] as Array<"/hot" | "/topics">,
 };
@@ -361,3 +366,22 @@ export const SEO_TITLES = {
   topic: (name: string, group: "company" | "field" | "genre", updated: string | null): string =>
     `${name} ${group === "company" ? "最新消息与动态" : "最新动态与进展"}${updated ? `（${updated}更新）` : ""}`,
 };
+
+// Only reader-facing public sources are eligible for external sharing. This does not enable collection.
+export const SHARE_HOSTS = new Set([
+  "www.cpnn.com.cn", "shupeidian.bjx.com.cn", "power.in-en.com", "cec.org.cn", "www.nda.gov.cn",
+  "www.sasac.gov.cn", "www.mem.gov.cn", "gsb.nea.gov.cn", "ynb.nea.gov.cn", "xbj.nea.gov.cn", "hdj.nea.gov.cn",
+  "www.ceic.com", "www.china-cdt.com", "www.spic.com.cn", "www.ctg.com.cn", "www.powerchina.cn", "www.ceec.net.cn",
+  "www.sx.sgcc.com.cn", "ggzy.yn.gov.cn", "ggzy.ah.gov.cn", "www.chnenergybidding.com.cn", "www.ccgp.gov.cn",
+  "fzggw.ah.gov.cn", "jx.ah.gov.cn", "kjt.ah.gov.cn", "gxt.nx.gov.cn", "kjt.nx.gov.cn", "gxt.yn.gov.cn", "kjt.yn.gov.cn",
+  "www.qbitai.com", "www.leiphone.com", "www.tmtpost.com", "www.geekpark.net",
+  "bid.powerchina.cn", "eps.ctg.com.cn", "www.bidding.csg.cn", "www.cepca.org.cn", "www.cnenergynews.cn",
+  "www.cpem.org.cn", "www.csg.cn", "www.js.sgcc.com.cn", "www.sgcc.com.cn", "www.news.cn", "www.nea.gov.cn",
+  "www.gov.cn", "www.ndrc.gov.cn", "fzggw.nx.gov.cn", "ggzyjy.fzggw.nx.gov.cn", "nyj.yn.gov.cn", "yndrc.yn.gov.cn",
+  "sthjt.ah.gov.cn", "sthjt.nx.gov.cn", "sthjt.yn.gov.cn", "spectrum.ieee.org", "www.latitudemedia.com",
+  "www.powermag.com", "www.utilitydive.com", "api-docs.deepseek.com", "openai.com", "www.anthropic.com",
+  "arxiv.org", "x.com", "mp.weixin.qq.com", "www.ithome.com", "huggingface.co", "openrouter.ai", "claude.com",
+  "the-decoder.com", "techcrunch.com", "github.com", "deepmind.google", "developers.googleblog.com", "x.ai",
+  "www.llamaindex.ai", "mistral.ai", "www.promptarmor.com", "cursor.com", "www.langchain.com", "www.theverge.com",
+  "www.marktechpost.com", "cognition.com", "www.tomtunguz.com", "blog.google", "arstechnica.com",
+]);

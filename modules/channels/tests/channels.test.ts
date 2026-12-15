@@ -6,8 +6,8 @@ import { after, before, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
 import { stopBoss } from "@aihot/backend/jobs/queue";
 import { loadPool } from "@aihot/backend/publication/pool";
-import { readTrendingTags } from "@aihot/backend/publication/trending";
-import { CHANNEL_KEYS, CHANNELS, invalidText } from "../channels.ts";
+import { readTopicHighlights, readTrendingTags } from "@aihot/backend/publication/trending";
+import { readQuery, CHANNEL_KEYS, CHANNELS, invalidText } from "../channels.ts";
 import { ChannelError, channelView, resetChannel, saveChannel } from "../backend/settings.ts";
 import { buildApp } from "../../../apps/api/src/app.ts";
 
@@ -49,6 +49,19 @@ test("a channel reads several categories at once, and the API refuses a category
     assert.equal((await app.inject(`/api/site/pool?categories=${trends.join(",")}&tag=${encodeURIComponent(T)}`)).json().items.length, 14);
     assert.equal((await app.inject("/api/site/pool?categories=applications,nope")).statusCode, 400);
   } finally { await app.close(); }
+});
+
+test("professional shortcuts use distinct published leads, support saved tag links and exclude tender notices", async () => {
+  const fields = await readTopicHighlights(CHANNELS.trends.categories, [rising, steady, tenderOnly, T], now);
+  assert.equal(fields.find(f => f.tag === rising)?.recent, 3);
+  assert.equal(fields.find(f => f.tag === steady)?.total, 8);
+  assert.ok(!fields.some(f => f.tag === tenderOnly));
+  assert.equal(new Set(fields.map(f => f.lead?.id)).size, fields.length);
+  const view = await channelView("trends");
+  assert.equal(view.fields, undefined);
+  assert.ok(Array.isArray((await channelView("trends", true)).fields));
+  assert.equal(readQuery("trends", view, new URLSearchParams({ tag: "变电" })).tag, "变电");
+  assert.equal(readQuery("trends", view, new URLSearchParams({ tag: "无效筛选" })).tag, null);
 });
 
 test("automatic topics rank last week's use plus its rise, within the channel's categories only", async () => {

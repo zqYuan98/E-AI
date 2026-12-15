@@ -3,17 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Form, useNavigation, useSearchParams } from "react-router";
 import { CATEGORY_KEYS, categoryLabel, channelLabel, displayTagIn, type CategoryKey, type ChannelKey } from "@aihot/contracts/taxonomy";
+import { ACCESS } from "../../lib/access";
 import { SITE } from "@aihot/site";
 import { IconClose, IconFilter, IconSearch } from "../../components/icons";
 import { Presence } from "../../components/ui/Presence";
 import { PillTabs } from "../../components/ui/Tabs";
 import { ChoiceTick, Sheet, sheetChoice } from "../../components/ui/Sheet";
-import { Wordmark } from "@aihot/site/brand/Logo.tsx";
+import { RingMark, Wordmark } from "@aihot/site/brand/Logo.tsx";
 import { BarButton, PhoneBar } from "../../components/shell/PhoneBar";
 import { openSearch } from "../search/SearchOverlay";
 import { feedListPath } from "../../lib/seo";
 import { Link, useNavigate } from "../../lib/link";
-import { localizePath, pagePath, useLocale, useT, type Locale } from "../../lib/i18n";
+import { localizePath, pagePath, translator, useLocale, useT, type Locale } from "../../lib/i18n";
 
 /**
  * The feed's one filter (精选 and 全部动态 alike): none, 一手, or a category. One choice at a time: picking
@@ -21,13 +22,14 @@ import { localizePath, pagePath, useLocale, useT, type Locale } from "../../lib/
  * choice then shows as none.
  */
 function filterOptions(base: string, params: URLSearchParams, noneLabel: string, locale: Locale) {
+  const t = translator(locale);
   const option = (key: string, label: string, patch: Partial<Record<"category" | "channel", string | null>>) => {
     const to = feedListPath(base, params, patch);
     // Filtered feed views are noindex; keep crawler focus on the unfiltered list.
     return { key, label, to, rel: to.includes("?") ? "nofollow" : undefined };
   };
   return [
-    option("all", noneLabel, { category: null, channel: null }),
+    option("all", ACCESS && base === "/" && !params.get("tag") ? t(SITE.subject, "Power AI") : noneLabel, { category: null, channel: null }),
     option("firstParty", channelLabel("firstParty", locale), { category: null, channel: "firstParty" }),
     ...CATEGORY_KEYS.map((k) => option(k, categoryLabel(k, locale), { category: k, channel: null })),
   ];
@@ -42,7 +44,7 @@ export function CategoryTabs({ base, category, channel = "all", layoutId, classN
   const [params] = useSearchParams();
   const t = useT();
   const items = filterOptions(base, params, t("全部", "All"), useLocale()).map((o) => ({ ...o, prefetchOnPress: true }));
-  return <PillTabs items={items} active={filterKey(category, channel)} layoutId={layoutId} label={t("筛选", "Filter")} className={className} />;
+  return <PillTabs size={ACCESS ? "sm" : "md"} items={items} active={filterKey(category, channel)} layoutId={layoutId} label={t("筛选", "Filter")} className={className} />;
 }
 
 /**
@@ -61,7 +63,8 @@ export function FeedBar({ base, category, channel }: { base: "/" | "/all"; categ
       <PhoneBar
         leading={
           <Link to="/" aria-label={t(`${SITE.name} 首页`, `${SITE.name} home`)} className="flex h-11 items-center pl-2.5 pr-2 text-ink">
-            <Wordmark size={17} />
+            <RingMark className="size-6 min-[370px]:hidden" />
+            <Wordmark size={17} className="max-[370px]:hidden" />
           </Link>
         }
         center={

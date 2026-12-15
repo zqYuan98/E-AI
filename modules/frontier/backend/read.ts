@@ -1,6 +1,6 @@
 import { sql } from "@aihot/backend/db";
 import type { BookmarkTarget } from "@aihot/contracts/access";
-import { originalLink, type Activity, type Briefing, type ModelList, type News } from "../types.ts";
+import { newsKinds, originalLink, type Activity, type Briefing, type ModelList, type News } from "../types.ts";
 import type { AdminCheck } from "@aihot/contracts/admin";
 import { boards } from "../catalog.ts";
 import { catalog } from "./tools.ts";
@@ -57,7 +57,7 @@ export function readerLists() {
   };
 }
 
-export async function briefing(query: { q?: unknown; page?: unknown; newsOnly?: unknown }): Promise<Briefing> {
+export async function briefing(query: { q?: unknown; page?: unknown; kind?: unknown; newsOnly?: unknown }): Promise<Briefing> {
   const q = typeof query.q === "string" ? query.q.trim().slice(0, 60) : "";
   const feeds = await sql<{ feed: string; checked_at: Date; payload: ModelList | Omit<Activity, "canonical"> }[]>`
     SELECT feed, checked_at, payload FROM frontier_feeds WHERE feed = ANY(${query.newsOnly === "1" ? ["news"] : ["news", "models", ...Object.keys(products)]}::text[]) AND ${fresh()} AND payload->>'page' IS NULL ORDER BY feed`;
@@ -70,14 +70,25 @@ export async function briefing(query: { q?: unknown; page?: unknown; newsOnly?: 
     else if (row.feed !== "news") activity.push({ ...(row.payload as Omit<Activity, "canonical">), canonical: origin + requestPath(row.feed) });
   }
   const filter = sql`WHERE ${visible()} ${q ? sql`AND strpos(${storyText()}, lower(${q})) > 0` : sql``}`;
-  const [count] = times.news ? await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM frontier_news ${filter}` : [];
-  const total = count?.n ?? 0;
+  const kind = typeof query.kind === "string" && Object.hasOwn(newsKinds, query.kind) ? query.kind : "";
+  const power = sql`concat_ws(' ', item->>'title', item->>'summary') ~ '电力|电网|储能|新能源|电价|变电站|配电|风电|光伏|虚拟电厂'`;
+  const counts = times.news ? await sql<{ category: string | null; n: number; power: number }[]>`
+    SELECT item->>'category' AS category, count(*)::int AS n, count(*) FILTER (WHERE ${power})::int AS power
+    FROM frontier_news ${filter} GROUP BY 1` : [];
+  const facets = [
+    { key: "", label: "全部", count: counts.reduce((n, r) => n + r.n, 0) },
+    ...Object.entries(newsKinds).map(([key, label]) => ({
+      key, label, count: key === "power" ? counts.reduce((n, r) => n + r.power, 0) : counts.find(r => r.category === key)?.n ?? 0,
+    })).filter(f => f.count || f.key === kind),
+  ];
+  const total = facets.find(f => f.key === kind)!.count;
+  const match = !kind ? sql`` : kind === "power" ? sql`AND ${power}` : sql`AND item->>'category' = ${kind}`;
   const size = 25;
   const pages = Math.max(1, Math.ceil(total / size));
   const page = Math.min(pages, Math.max(1, typeof query.page === "string" && /^\d+$/.test(query.page) ? Number(query.page) : 1));
-  const rows = total ? await sql<{ item: News }[]>`SELECT item FROM frontier_news ${filter}
+  const rows = total ? await sql<{ item: News }[]>`SELECT item FROM frontier_news ${filter} ${match}
     ORDER BY discovered_at DESC, id DESC LIMIT ${size} OFFSET ${(page - 1) * size}` : [];
-  return { news: rows.map((r) => r.item), models, activity, times, total, page, pages, q, terms };
+  return { news: rows.map((r) => r.item), models, activity, times, total, page, pages, q, kind, facets, terms };
 }
 
 export async function bookmarks(keys: string[]): Promise<BookmarkTarget[]> {

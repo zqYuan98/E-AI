@@ -9,10 +9,11 @@ import { IconSearch, IconCheck } from "@aihot/web/components/icons";
 export function ToolLinks() {
   const hidden = useHiddenPaths();
   const { pathname } = useLocation();
+  const tools = Object.entries({ "/ai": "AI 动态", "/models": "模型榜", "/resets": "重置监控", "/free-tokens": "免费额度" }).filter(([path]) => !hidden.includes(path));
+  if (tools.length === 1 && pathname === tools[0]![0]) return null;
   return (
     <nav aria-label="模型工具" className="flex flex-wrap gap-x-5 gap-y-1 text-ui-label font-medium text-ink-3">
-      {Object.entries({ "/models": "模型榜", "/resets": "重置监控", "/free-tokens": "免费额度" })
-        .filter(([path]) => !hidden.includes(path))
+      {tools
         .map(([path, name]) => (
           <Link
             key={path}
@@ -39,9 +40,10 @@ export function ToolPage({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const hidden = useHiddenPaths();
   return (
     <div className="mx-auto min-w-0 max-w-[var(--page-max-wide)] pb-16">
-      <PhoneBar back={{ to: "/more", label: "我的" }} title={title} />
+      <PhoneBar back={hidden.includes("/ai") ? { to: "/more", label: "我的" } : { to: "/ai", label: "AI 前沿" }} title={title} />
       <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 pt-2 sm:mb-5 sm:pt-3">
         <h1 data-page-title="" className="text-ui-heading-sm font-bold tracking-tight text-ink sm:text-ui-heading-lg">
           {title}
@@ -49,6 +51,7 @@ export function ToolPage({
         {action}
         <p className="col-span-2 text-ui-label leading-relaxed text-ink-3">{intro}</p>
       </div>
+      <ToolLinks />
       {children}
     </div>
   );

@@ -31,7 +31,7 @@ export const frontier: ServerModule = {
   ],
   http(app) {
     if (!memberSite()) return;
-    app.get("/api/site/frontier", async (req) => briefing(req.query as { q?: unknown; page?: unknown; newsOnly?: unknown }));
+    app.get("/api/site/frontier", async (req) => briefing(req.query as { q?: unknown; page?: unknown; kind?: unknown; newsOnly?: unknown }));
     app.get("/api/site/frontier/models", async () => catalog());
     app.get("/api/site/frontier/models/:id", async (req, reply) => {
       const data = await detail((req.params as { id: string }).id);

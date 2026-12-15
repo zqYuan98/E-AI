@@ -93,6 +93,7 @@ export function MemberBookmarks({ principal, children }: { principal: AccessPrin
   );
 }
 
+export function useSavedKeys() { return useContext(Context)?.keys; }
 export function useSavedCount() { return useContext(Context)?.keys?.size; }
 
 export function useMemberStar(target: string, initial = false) {

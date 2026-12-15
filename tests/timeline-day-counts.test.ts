@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
 import { beijingDate, beijingMidnight, monthDay } from "@aihot/contracts/time";
+import { loadGroupReports } from "@aihot/backend/publication/groups";
 import { countTimelineDays, loadTimeline } from "@aihot/backend/publication/timeline";
 import { monthDay as pageMonthDay, monthDayTime } from "../apps/web/app/lib/format.ts";
 
@@ -117,6 +118,16 @@ test("real grouped timeline pagination keeps whole-day counts across midnight", 
     if (!cursor) break;
   }
   assert.deepEqual(seen, groups.map(group => group.key));
+  await sql`UPDATE publications SET category = CASE WHEN article_id = ${T + "-0"} THEN 'procurement' ELSE 'applications' END WHERE source_id = ${source}`;
+  const focused = await loadTimeline({ channel: "all", category: null, categories: ["applications"], tag: T, now, limit: 7 });
+  assert.equal(focused.cards.length, 7);
+  assert.ok(focused.nextCursor);
+  assert.deepEqual(focused.dayCounts, reference(groups.slice(1), new Set(Object.keys(focused.dayCounts))));
+  await sql`UPDATE publications SET category = 'procurement' WHERE article_id = ${T + "-group-1-a"}`;
+  const group = { factPublicId: `day-${T}-0`, channel: "all" as const, category: null, tag: T };
+  assert.equal((await loadGroupReports(group, now))?.reports.length, 2);
+  const expanded = await loadGroupReports({ ...group, categories: ["applications"] }, now);
+  assert.deepEqual(expanded?.reports.map(r => r.id), [T + "-group-1-b"]);
   const empty = await loadTimeline({ channel: "all", category: null, tag: `${T}-empty`, now });
   assert.deepEqual([empty.cards, empty.dayCounts, empty.nextCursor], [[], {}, null]);
 });

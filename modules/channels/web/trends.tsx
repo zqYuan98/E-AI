@@ -2,7 +2,7 @@
 import type { Screen } from "@aihot/web/components/shell/screens";
 import { channelLoader } from "./channel.server.ts";
 
-export const handle: Screen = { tab: "trends", name: "热点" };
+export const handle: Screen = { tab: "trends", name: "电力专业" };
 export { pageHeaders as headers } from "@aihot/web/lib/api.server";
 export const loader = (args: { request: Request }) => channelLoader(args);
 export { default, meta } from "./channel.tsx";

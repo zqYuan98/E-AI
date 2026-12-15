@@ -5,7 +5,7 @@ import { cachedByKey } from "../lib/cache.ts";
 import type { CategoryKey, ChannelKey } from "@aihot/contracts/taxonomy";
 import type { GroupReportsResponse } from "@aihot/contracts/site";
 import { sql } from "../db.ts";
-import { categoryCondition, channelCondition, tagCondition } from "./items.ts";
+import { categoriesCondition, categoryCondition, channelCondition, tagCondition } from "./items.ts";
 import { evidenceCondition, listedCondition } from "./scope.ts";
 import { publicSourceName } from "./rules.ts";
 
@@ -15,6 +15,7 @@ export interface GroupReportsQuery {
   also?: string[];
   channel: ChannelKey;
   category: CategoryKey | null;
+  categories?: readonly CategoryKey[];
   tag: string | null;
 }
 
@@ -28,7 +29,7 @@ export async function loadGroupReports(q: GroupReportsQuery, now?: Date): Promis
   return now ? read(q, now) : current(q);
 }
 
-const current = cachedByKey((id: GroupReportsQuery) => JSON.stringify([id.factPublicId, id.also ?? [], id.channel, id.category, id.tag]), (id) => read(id, new Date()), {
+const current = cachedByKey((id: GroupReportsQuery) => JSON.stringify([id.factPublicId, id.also ?? [], id.channel, id.category, id.categories ?? [], id.tag]), (id) => read(id, new Date()), {
   freshMs: 60_000, maxStaleMs: 120_000, maxKeys: 500, listenHealthy: isCacheNotifyConnected, requireListen: true,
 });
 
@@ -44,7 +45,7 @@ async function read(q: GroupReportsQuery, now: Date): Promise<GroupReportsRespon
     FROM facts f JOIN fact_articles fa ON fa.fact_id = f.id JOIN publications p ON p.article_id = fa.article_id
     JOIN sources s ON s.id = p.source_id
     WHERE f.public_id IN ${sql([q.factPublicId, ...(q.also ?? [])])} AND ${evidenceCondition()} AND ${listedCondition(now)}
-      ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(q.tag)}
+      ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${categoriesCondition(q.categories)} ${tagCondition(q.tag)}
     ORDER BY p.timeline_at DESC, p.article_id ASC
     LIMIT ${MAX_REPORTS}`;
   if (members.length === 0) return null;

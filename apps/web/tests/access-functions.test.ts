@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ViteDevServer, EnvironmentModuleNode } from "vite";
+import { publicOriginal } from "../app/lib/clipboard.ts";
 import { ACCESS } from "../app/lib/access.ts";
 import { apiGet, loadOr404, cachedPage, edgeTtl } from "../app/lib/api.server.ts";
 import { requireAccess, validAdmin, validPrincipal } from "../app/lib/access.server.ts";
@@ -109,4 +110,20 @@ test("internal render errors never touch browser persistence or release-recovery
   t.mock.method(globalThis, "fetch", async () => { throw new Error("recovery must not fetch"); });
   // There is deliberately no window/storage here: internal recovery exits before accessing either.
   await createRenderErrorHandler("fixture-release")(new Error("fixture-render"), { componentStack: "" });
+});
+
+test("member sharing uses only public originals and refuses site, private and credential-bearing URLs", () => {
+  const share = (url: string) => publicOriginal(url, "https://inside.invalid");
+  const original = "https://www.nea.gov.cn/news/12.html?id=28";
+  assert.equal(share(original), original);
+  for (const host of ["www.cpnn.com.cn", "ynb.nea.gov.cn", "www.ceic.com", "www.qbitai.com"]) {
+    const link = `https://${host}/news/2026/12/1.html`;
+    assert.equal(share(link), link);
+  }
+  assert.equal(publicOriginal(original, "https://www.nea.gov.cn"), null);
+  for (const url of ["/items/one", "https://inside.invalid/items/1", "http://127.0.0.1/a", "https://openai.com.evil.invalid/",
+    "javascript:alert(1)", "https://user:password@openai.com/a", "https://openai.com/invite/secret",
+    "https://openai.com/post#secret", "https://openai.com/post?signature=key", "https://github.com/login?return_to=private"]) {
+    assert.equal(share(url), null);
+  }
 });

@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { copyText, publicOriginal } from "@aihot/web/lib/clipboard";
+import { useEffect, useState } from "react";
 import { redirect, Form, useLoaderData, useNavigation } from "react-router";
 import { ACCESS, PRIVATE_HEADERS } from "@aihot/web/lib/access";
 import { loadOr404 } from "@aihot/web/lib/api.server";
-import { pageMeta } from "@aihot/web/lib/seo";
+import { pageMeta, siteUrl } from "@aihot/web/lib/seo";
 import { fullDateTime, monthDayTime } from "@aihot/web/lib/format";
 import { IntentLink } from "@aihot/web/components/ui/IntentLink";
+import { PillTabs } from "@aihot/web/components/ui/Tabs";
 import { ToolLinks } from "./shared";
 import { Collapse } from "@aihot/web/components/ui/Presence";
 import { Pagination } from "@aihot/web/features/feed/DayList";
@@ -14,7 +16,7 @@ import { IconExternal } from "@aihot/web/components/icons";
 import type { Screen } from "@aihot/web/components/shell/screens";
 import { originalLink, type Briefing, type News } from "../types.ts";
 
-export const handle: Screen = { home: "me", name: "AI 前沿" };
+export const handle: Screen = { tab: "frontier", name: "AI 前沿" };
 export function headers() {
   return PRIVATE_HEADERS;
 }
@@ -25,10 +27,10 @@ export async function loader({ request }: { request: Request }) {
   if (p.get("tab") === "models" || p.get("tab") === "resets") {
     const path = "/" + p.get("tab");
     p.delete("tab");
-    throw redirect(path + (p.size ? "?" + p : ""));
+    throw redirect(path + (p.toString() ? "?" + p : ""));
   }
   const query = new URLSearchParams({ newsOnly: "1" });
-  for (const k of ["q", "page"]) if (p.get(k)) query.set(k, p.get(k)!);
+  for (const k of ["q", "page", "kind"]) if (p.get(k)) query.set(k, p.get(k)!);
   return loadOr404<Briefing>(`/api/site/frontier?${query}`, { request, signal: request.signal });
 }
 
@@ -42,10 +44,18 @@ const resetClass = "inline-flex min-h-11 shrink-0 items-center px-1 text-ui-labe
 
 export default function Frontier() {
   const data = useLoaderData<typeof loader>();
+  const href = (kind: string, page = 1, q = data.q) => {
+    const params = new URLSearchParams();
+    if (kind) params.set("kind", kind);
+    if (q) params.set("q", q);
+    if (page > 1) params.set("page", String(page));
+    const query = params.toString();
+    return query ? "/ai?" + query : "/ai";
+  };
   const busy = useNavigation().state !== "idle";
   return (
     <div aria-busy={busy} className="mx-auto max-w-[var(--page-max-reading)] pb-12">
-      <PhoneBar back={{ to: "/more", label: "我的" }} title="AI 前沿" />
+      <PhoneBar title="AI 前沿" />
       <header className="mb-5 pt-3 lg:pt-1">
         <h1 data-page-title="" className="text-ui-heading-lg font-semibold text-ink">
           AI 前沿
@@ -58,6 +68,7 @@ export default function Frontier() {
       {data.times.news && (
         <>
           <Form method="get" role="search" action="/ai" preventScrollReset className="mt-4 flex items-center gap-2">
+            {data.kind && <input type="hidden" name="kind" value={data.kind} />}
             <input
               key={data.q}
               type="search"
@@ -69,7 +80,7 @@ export default function Frontier() {
               className={inputClass + " flex-1"}
             />
             {data.q && (
-              <IntentLink to="/ai" className={resetClass}>
+              <IntentLink to={href(data.kind, 1, "")} className={resetClass}>
                 清除
               </IntentLink>
             )}
@@ -77,7 +88,10 @@ export default function Frontier() {
               {busy ? "查询中…" : "搜索"}
             </button>
           </Form>
-          {!data.news.length && <p className="my-10 text-center text-ui-body-sm text-ink-3">没找到「{data.q}」相关动态</p>}
+          {data.facets.length > 1 && <PillTabs className="mt-3" size="sm" layoutId="frontier-kind" label="动态分类" active={data.kind}
+            items={data.facets.map(f => ({ ...f, to: href(f.key) }))} />}
+          {data.kind === "power" && <p className="mt-3 text-ui-label text-ink-3">标题或摘要提到了电力、电网、储能、光伏等关键词。</p>}
+          {!data.news.length && <p className="my-10 text-center text-ui-body-sm text-ink-3">没有符合条件的动态。<IntentLink to="/ai" className={resetClass}>清除筛选</IntentLink></p>}
           <ul className="divide-y divide-line-soft">
             {data.news.map((n) => (
               <Story key={n.id} news={n} />
@@ -86,7 +100,7 @@ export default function Frontier() {
           <Pagination
             page={data.page}
             pageCount={data.pages}
-            href={(p) => `/ai?page=${p}${data.q ? "&q=" + encodeURIComponent(data.q) : ""}`}
+            href={(p) => href(data.kind, p)}
           />
         </>
       )}
@@ -96,6 +110,13 @@ export default function Frontier() {
 
 function Story({ news: n }: { news: News }) {
   const url = originalLink(n.links.original);
+  const share = publicOriginal(url, siteUrl());
+  const [copy, setCopy] = useState("");
+  useEffect(() => {
+    if (!copy) return;
+    const timer = setTimeout(() => setCopy(""), 2200);
+    return () => clearTimeout(timer);
+  }, [copy]);
   const [expanded, setExpanded] = useState(false);
   const long = n.summary && n.summary.length > 145;
   return (
@@ -135,6 +156,10 @@ function Story({ news: n }: { news: News }) {
             )}
           </div>
         )}
+        {share && <button type="button" className="press mt-1 min-h-9 text-ui-label text-accent hover:underline" onClick={async () => {
+          try { await copyText(share); setCopy("已复制原文链接"); }
+          catch { setCopy("复制失败，点此重试"); }
+        }}><span aria-live="polite">{copy || "复制原文链接"}</span></button>}
       </article>
       <MemberStar target={"ai:" + n.id} label={n.title} />
     </li>

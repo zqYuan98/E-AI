@@ -3,7 +3,7 @@
 // 每个项目都列出资质、业绩、人员要求和与我司资质的匹配度。点开到所在批次的详情，定位到这一项。
 // ?sheet= 是钉钉信息表消息里的链接：只列那一期推过的项目，表格看。
 import { BookmarkCard, MemberStar } from "@aihot/web/features/feed/MemberBookmarks";
-import { useHiddenPaths } from "@aihot/web/lib/access";
+import { BusinessHeader } from "../../../site/modules/BusinessHeader.tsx";
 import { Form, useSearchParams, useLoaderData, useNavigation, type ShouldRevalidateFunction } from "react-router";
 import { loadOr404, cachedPage } from "@aihot/web/lib/api.server";
 import { pageMeta } from "@aihot/web/lib/seo";
@@ -70,7 +70,8 @@ function href(query: Query) {
   if (query.q) sp.set("q", query.q);
   if (query.layout === "table" && !query.sheet) sp.set("layout", "table");
   if (query.page > 1) sp.set("page", String(query.page));
-  return sp.size ? `/opportunities?${sp}` : "/opportunities";
+  const search = sp.toString();
+  return search ? `/opportunities?${search}` : "/opportunities";
 }
 
 export async function loader({ request }: { request: Request }) {
@@ -92,7 +93,7 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({ currentUrl, nextUrl
 };
 
 export function meta() {
-  return pageMeta({ locale: "zh", title: "投标商机", description: "国网、南网等公开招采公告里，按公司业务口径筛出来的具体项目：买什么、谁买、限价或预算、时间、资质业绩人员要求和与我司资质的匹配度。", path: "/opportunities" });
+  return pageMeta({ locale: "zh", title: "商机中心 · 匹配项目", description: "国网、南网等公开招采公告里，按公司业务口径筛出来的具体项目：买什么、谁买、限价或预算、时间、资质业绩人员要求和与我司资质的匹配度。", path: "/opportunities" });
 }
 
 function Chip({ to, active, children }: { to: string; active: boolean; children: React.ReactNode }) {
@@ -198,7 +199,6 @@ export default function OpportunityList() {
   const data = useLoaderData<typeof loader>();
   const [params] = useSearchParams();
   const query = readQuery(params);
-  const hidden = useHiddenPaths();
   const navigation = useNavigation();
   const busy = navigation.state === "loading" && navigation.location?.pathname === "/opportunities";
   const to = (change: Partial<Query>) => href({ ...query, page: 1, ...change });
@@ -207,21 +207,16 @@ export default function OpportunityList() {
 
   return (
     <div className={`mx-auto pb-14 ${query.layout === "table" ? "max-w-[1200px]" : "max-w-[var(--page-max-reading)]"}`}>
-      <PhoneBar title="投标商机" />
-      <header className="pb-2 pt-3 lg:pt-1">
-        <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{query.sheet ? "盲投信息表" : "投标商机"}</h1>
-        {query.sheet ? (
+      {query.sheet ? <>
+        <PhoneBar title="盲投信息表" />
+        <header className="pb-2 pt-3 lg:pt-1">
+          <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">盲投信息表</h1>
           <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">
             {data.sheet ? `${data.sheet.title}推送的 ${data.total} 个项目，按截止时间排序。` : "没有找到这一期信息表。"}
             匹配度是系统按后台“我司资质”逐条初判的，以商务核实为准。<IntentLink to="/opportunities" className="text-accent hover:underline">查看全部商机</IntentLink>
           </p>
-        ) : (
-          <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">
-            按公司业务筛到具体项目和标包。资质匹配供初筛，投标前请核对原公告。
-            {!hidden.includes("/procurement") && <IntentLink to="/procurement" className="text-accent hover:underline">查看招采公告和中标结果 →</IntentLink>}
-          </p>
-        )}
-      </header>
+        </header>
+      </> : <BusinessHeader path="/opportunities" q={query.q} />}
 
       {!query.sheet && (
         <div className="mt-4 space-y-2.5">
@@ -279,7 +274,7 @@ export default function OpportunityList() {
         {data.items.length === 0 ? (
           <EmptyState title={query.sheet ? "这一期信息表没有项目" : filtered ? "没有符合条件的项目" : "暂时还没有筛出的项目"}>
             {query.sheet
-              ? "请检查链接是否完整，或从投标商机查看最新项目。"
+              ? "请检查链接是否完整，或从商机中心查看最新项目。"
               : data.archived > 0 && !query.past
                 ? <IntentLink to={to({ past: true })} className="text-accent hover:underline">查看 {data.archived} 个历史项目</IntentLink>
                 : filtered ? "换个关键词或清除上面的筛选条件。" : "有新的相关项目时会自动出现在这里。"}

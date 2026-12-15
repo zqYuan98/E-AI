@@ -99,6 +99,9 @@ export function sidebar(locale: Locale, hidden: readonly string[] = []): Section
     }
   }
   if (ACCESS) {
+    // Keep a child entry when the parent is absent (for instance, model prices without news).
+    const nested = new Set(sections.flatMap(s => s.items.flatMap(i => i.covers ?? [])));
+    for (const s of sections) s.items = s.items.filter(i => !nested.has(i.to));
     const saved = sections[0]!.items.find(i => i.to === "/starred");
     if (saved) {
       sections[0]!.items = sections[0]!.items.filter(i => i !== saved);
@@ -107,7 +110,7 @@ export function sidebar(locale: Locale, hidden: readonly string[] = []): Section
       else sections.push({ key: "personal", title: L("个人中心", "Personal"), items: [saved] });
     }
   }
-  return [...sections, { ...more, items: shown(more.items) }];
+  return [...sections, { ...more, items: shown(more.items) }].filter(s => s.items.length);
 }
 
 /** A sidebar entry is lit on its pages and the ones it covers (日报 also covers weekly and monthly reports). */
@@ -159,9 +162,15 @@ const ENGINE_TABS: Tab[] = [
 ];
 
 /** The tab bar: the engine's, the modules' before 我的. */
-export function tabs(locale: Locale, hidden: readonly string[] = []): Tab[] {
+function buildTabs(locale: Locale, hidden: readonly string[], narrow: boolean): Tab[] {
   const modules = webModules().flatMap((m) => m.tabs ?? []).filter((t) => !hidden.includes(t.to) && inLanguage(t.to, locale));
-  return [...ENGINE_TABS.slice(0, -1).filter((t) => inNav(t.to)), ...modules, ENGINE_TABS.at(-1)!];
+  const hasPreferred = ACCESS && narrow && modules.some(t => t.key === NAV.mobileChoice.preferred);
+  const visible = modules.filter(t => !(hasPreferred && t.key === NAV.mobileChoice.fallback) && !modules.some(parent => parent.covers?.includes(t.to)));
+  return [...ENGINE_TABS.slice(0, -1).filter((t) => inNav(t.to)), ...visible, ENGINE_TABS.at(-1)!];
+}
+
+export function tabs(locale: Locale, hidden: readonly string[] = []): Tab[] {
+  return buildTabs(locale, hidden, true);
 }
 
 /**
@@ -169,7 +178,7 @@ export function tabs(locale: Locale, hidden: readonly string[] = []): Tab[] {
  * tabs, with 全部 after 精选 since desktop pages have no 精选 | 全部 switch.
  */
 export function rail(locale: Locale, hidden: readonly string[] = []): Tab[] {
-  const all = tabs(locale, hidden);
+  const all = buildTabs(locale, hidden, false);
   if (!inNav("/all")) return all;
   const at = all.findIndex((t) => t.key === "featured") + 1;
   return [...all.slice(0, at), { key: "all", to: "/all", label: L("全部", "All"), icon: IconList }, ...all.slice(at)];

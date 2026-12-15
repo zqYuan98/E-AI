@@ -1,3 +1,4 @@
+import { Link } from "../../lib/link";
 import { ACCESS } from "../../lib/access";
 // The 精选 home's day-grouped feed: a time rail with cards on desktop, rows under grey day bars on phones.
 // Keeps its place across back navigation and loads further pages. There is no "new items" prompt:
@@ -19,7 +20,8 @@ import { apiIn, useLocale, useT } from "../../lib/i18n";
 import { isCrawlerUserAgent, isHydrated } from "../../lib/hydration";
 import { MOTION } from "../../lib/motion";
 import { getReadIds, markRead, setUnreadOnly, useReadSet, useUnreadOnly } from "../../lib/local-state";
-import { filterParams, listPath } from "../../lib/seo";
+import { timelineParams } from "./timeline-params";
+import { listPath } from "../../lib/seo";
 import { isReload, readSnapshot, restoreAnchor, saveSnapshot, useSaveOnLeave } from "../../lib/restore";
 
 const AUTO_BATCHES = 3;
@@ -169,7 +171,7 @@ export function Timeline({ initial, filters }: { initial: TimelineResponse; filt
   // Filters (i.e. the loader data) changed. A page still loading for the old filters is cancelled, and a
   // response that arrives anyway is dropped (it belongs to another list and cursor). Back or forward to a
   // filter already visited restores what that history entry had loaded and folded; a new one starts over.
-  const filterKey = listPath(api, filterParams(filters));
+  const filterKey = listPath(api, timelineParams(filters));
   const lastFilterKey = useRef(filterKey);
   const pageRequest = useRef<AbortController | null>(null);
   useEffect(() => () => pageRequest.current?.abort(), []);
@@ -233,14 +235,14 @@ export function Timeline({ initial, filters }: { initial: TimelineResponse; filt
   const loadMore = useCallback(async () => {
     const s = stateRef.current;
     if (!s.nextCursor || pageRequest.current) return;
-    const key = listPath(api, filterParams(filters));
+    const key = listPath(api, timelineParams(filters));
     const controller = new AbortController();
     pageRequest.current = controller;
     const current = () => lastFilterKey.current === key && !controller.signal.aborted;
     setLoadingMore(true);
     setLoadError(false);
     try {
-      const res = await fetch(listPath(api, { ...filterParams(filters), cursor: s.nextCursor }), { signal: controller.signal });
+      const res = await fetch(listPath(api, { ...timelineParams(filters), cursor: s.nextCursor }), { signal: controller.signal });
       if (res.status === 400) {
         // Cursor no longer fits: start over from the head.
         const head = await fetch(key, { signal: controller.signal });
@@ -378,7 +380,10 @@ export function Timeline({ initial, filters }: { initial: TimelineResponse; filt
               <EmptyState title={t("没有未读的精选内容", "No unread top picks")}>{t("关掉「只看未读」可以看到全部内容。", "Turn off “Unread only” to see everything.")}</EmptyState>
             )
           ) : (
-            <EmptyState title={t("这个筛选下还没有精选内容", "No top picks match this filter yet")}>{t("换个类别看看，或者去全部动态里找找。", `Try another category, or browse All ${SITE.subject} News.`)}</EmptyState>
+            <EmptyState title={t("这个筛选下还没有精选内容", "No top picks match this filter yet")}>
+              {ACCESS ? <Link to="/all" className="text-accent hover:underline">{t("查看全部动态", "Browse all news")}</Link>
+                : t("换个类别看看，或者去全部动态里找找。", `Try another category, or browse All ${SITE.subject} News.`)}
+            </EmptyState>
           )}
         </div>
       )}

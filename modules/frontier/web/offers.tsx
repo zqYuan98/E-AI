@@ -10,7 +10,7 @@ import { monthDayTime } from "@aihot/web/lib/format";
 import { cycles, nextCycle, type Wallet } from "../catalog.ts";
 import { Count, Empty, ToolPage, Search, Toggle, actionClass, useFilters, useChange } from "./shared";
 
-export const handle = { home: "me", name: (path: string) => (path === "/claims" ? "我的领取记录" : "免费额度") };
+export const handle = { home: "frontier", name: (path: string) => (path === "/claims" ? "我的领取记录" : "免费额度") };
 export const headers = () => PRIVATE_HEADERS;
 export function meta({ location }: { location: { pathname: string } }) {
   return pageMeta({ locale: "zh", title: handle.name(location.pathname), path: location.pathname, noindex: true });

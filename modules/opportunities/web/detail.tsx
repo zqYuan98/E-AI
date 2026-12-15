@@ -20,7 +20,7 @@ export async function loader({ request, params }: { request: Request; params: { 
 }
 
 export function meta({ loaderData }: { loaderData?: OpportunityNoticeDetail }) {
-  if (!loaderData) return pageMeta({ locale: "zh", title: "投标商机", path: "/opportunities" });
+  if (!loaderData) return pageMeta({ locale: "zh", title: "商机中心", path: "/opportunities" });
   const n = loaderData.notice;
   return pageMeta({ locale: "zh", title: n.title, description: [n.buyer, n.batch, `${n.itemCount} 个项目`].filter(Boolean).join(" · "), path: `/opportunities/${n.id}` });
 }
@@ -197,7 +197,7 @@ export default function OpportunityDetail() {
         }
       >
         <article className="pt-3 lg:pt-1">
-          <BackLink to="/opportunities" label="投标商机" />
+          <BackLink to="/opportunities" label="商机中心" />
           <div className="mt-3 flex flex-wrap items-center gap-2 text-ui-caption-md text-ink-4">
             <span className="rounded-mark bg-bg-sunk px-1.5 py-0.5 text-ink-3">{n.sourceName}</span>
             {n.published && <span className="num">{n.published}</span>}

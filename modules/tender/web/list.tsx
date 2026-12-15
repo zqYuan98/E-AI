@@ -1,5 +1,5 @@
 import { MemberStar } from "@aihot/web/features/feed/MemberBookmarks";
-import { useHiddenPaths } from "@aihot/web/lib/access";
+import { BusinessHeader } from "../../../site/modules/BusinessHeader.tsx";
 // 招采申报列表：可投标（按截止时间由近到远，已截止的默认收起、一点就能看）、中标结果、项目前期、申报通知；
 // 按地区（本站重点省份在前，可一起选中）和关键词筛选。每条点开是站内条目页，“原公告”去平台报名、下载文件。
 import { useEffect, useState } from "react";
@@ -11,13 +11,12 @@ import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import { PillTabs } from "@aihot/web/components/ui/Tabs";
 import { Pagination } from "@aihot/web/features/feed/DayList";
 import { EmptyState } from "@aihot/web/components/ui/Page";
-import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import { IconExternal } from "@aihot/web/components/icons";
 import type { Screen } from "@aihot/web/components/shell/screens";
 import { FOCUS, FOCUS_LABEL, FOCUS_REGIONS, STAGE_LABELS, VIEW_LABELS, type TenderListResponse, type TenderRow } from "../types.ts";
 import { amountText, countdown, dayText, momentText, URGENCY_CLASS } from "./format.ts";
 
-export const handle: Screen = { home: "me", name: "招采申报" };
+export const handle: Screen = { tab: "opportunities", name: "市场公告" };
 export { pageHeaders as headers } from "@aihot/web/lib/api.server";
 
 const KEYS = ["view", "region", "q", "past", "page"] as const;
@@ -26,12 +25,12 @@ export async function loader({ request }: { request: Request }) {
   const params = new URL(request.url).searchParams;
   const query = new URLSearchParams();
   for (const k of KEYS) if (params.get(k)) query.set(k, params.get(k)!);
-  return cachedPage(60, await loadOr404<TenderListResponse>(`/api/site/procurement${query.size ? `?${query}` : ""}`, { request, signal: request.signal }));
+  return cachedPage(60, await loadOr404<TenderListResponse>(`/api/site/procurement${query.toString() ? `?${query}` : ""}`, { request, signal: request.signal }));
 }
 
 export function meta() {
   return pageMeta({ locale: "zh",
-    title: "招采申报",
+    title: "商机中心 · 市场公告",
     description: `${SITE.name} 整理的招标采购、中标结果、项目前期和申报通知：截止时间、预算、采购人从公告原文识别，按截止时间排好。`,
     path: "/procurement",
   });
@@ -45,7 +44,7 @@ function hrefWith(params: URLSearchParams, change: Partial<Record<(typeof KEYS)[
     if (v) next.set(k, v);
     else next.delete(k);
   }
-  return `/procurement${next.size ? `?${next}` : ""}`;
+  return `/procurement${next.toString() ? `?${next}` : ""}`;
 }
 
 function Row({ row, now }: { row: TenderRow; now: string }) {
@@ -75,6 +74,9 @@ function Row({ row, now }: { row: TenderRow; now: string }) {
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-caption text-ink-4">
         <span>{row.source}</span>
         {row.publishedAt && <span className="num">发布 {dayText(row.publishedAt)}</span>}
+        {row.project && <IntentLink to={row.project.href} className="inline-flex min-h-9 items-center font-medium text-accent hover:underline">
+          {row.project.review ? "查看待确认项目" : "查看匹配项目"} →
+        </IntentLink>}
         <a href={row.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-accent hover:underline">
           原公告 <IconExternal size={12} />
         </a>
@@ -90,7 +92,6 @@ function Row({ row, now }: { row: TenderRow; now: string }) {
 }
 
 export default function TenderList() {
-  const hidden = useHiddenPaths();
   const busy = useNavigation().state === "loading";
   const data = useLoaderData<typeof loader>();
   const [search] = useSearchParams();
@@ -114,14 +115,7 @@ export default function TenderList() {
   };
   return (
     <div aria-busy={busy} className="mx-auto max-w-[var(--page-max-reading)] pb-14">
-      <PhoneBar back={{ to: "/more", label: "我的" }} title="招采申报" />
-      <header className="pb-2 pt-3 lg:pt-1">
-        <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">招采申报</h1>
-        <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">
-          查招标、结果、前期公告和申报通知。
-          {!hidden.includes("/opportunities") && <IntentLink to="/opportunities" className="text-accent hover:underline">按公司业务找投标商机 →</IntentLink>}
-        </p>
-      </header>
+      <BusinessHeader path="/procurement" q={data.q} />
 
       <div className="mt-4 space-y-2.5">
         <PillTabs

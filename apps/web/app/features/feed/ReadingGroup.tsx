@@ -11,14 +11,15 @@ import { monthDayTime } from "../../lib/format";
 import { useReadSet } from "../../lib/local-state";
 import { readTone } from "./parts";
 import { isReload } from "../../lib/restore";
-import { listPath, filterParams } from "../../lib/seo";
+import { listPath } from "../../lib/seo";
+import { timelineParams } from "./timeline-params";
 import { sessionCache } from "../../lib/session-cache";
 import { Link } from "../../lib/link";
 import { apiIn, useLocale, useT, type Locale, type Translate } from "../../lib/i18n";
 
 /** The reports of the card's fact and of the event's facts folded with it. */
 const reportsUrl = (group: GroupInfo, filters: TimelineFilters | undefined, locale: Locale) =>
-  listPath(apiIn(`/groups/${encodeURIComponent(group.factId)}/reports`, locale), { ...(filters ? filterParams(filters) : {}), also: group.alsoFactIds?.join(",") });
+  listPath(apiIn(`/groups/${encodeURIComponent(group.factId)}/reports`, locale), { ...(filters ? timelineParams(filters) : {}), also: group.alsoFactIds?.join(",") });
 
 const labelOf = (group: GroupInfo, t: Translate) => {
   const others = group.additionalSourceCount;

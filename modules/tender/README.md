@@ -1,4 +1,6 @@
-# 招采申报（modules/tender）
+# 商机中心 · 市场公告（modules/tender）
+
+市场公告按公告阶段查，匹配项目按公司业务找。两者切换保留搜索词。成员站由 `site/modules/server.ts` 注入精确的项目关联，未通过筛选的公告不附项目链接。
 
 把“招采申报”类资料（`industry/taxonomy.ts` 的 `procurement`：招标采购、中标结果、项目前期、申报通知）里的关键要素认出来，
 给投标、售前和申报的同事一个按截止时间排好的列表 `/procurement`，并在条目页标题下显示“标讯要素”。

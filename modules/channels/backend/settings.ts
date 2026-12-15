@@ -1,10 +1,10 @@
 import { browsedCondition } from "@aihot/backend/publication/scope";
 // 频道设置：后台改过的标题、介绍和筛选项存在 settings 的 channels.config 里（没改过的频道用 channels.ts 的默认值），
-// 和行业热点的自动话题（公开读取层按标签热度算，不调用模型）。
+// 和电力专业的自动话题（公开读取层按标签热度算，不调用模型）。
 import { sql } from "@aihot/backend/db";
 import { audit } from "@aihot/backend/audit";
-import { loadTrendingTags } from "@aihot/backend/publication/trending";
-import { AUTO_TOPIC_LIMIT, AUTO_TOPIC_TAGS, CHANNEL_KEYS, CHANNELS, CHIP_TAGS, invalidText, type ChannelKey, type ChannelText, type ChannelView } from "../channels.ts";
+import { loadTrendingTags, loadTopicHighlights } from "@aihot/backend/publication/trending";
+import { PROFESSIONS, AUTO_TOPIC_LIMIT, AUTO_TOPIC_TAGS, CHANNEL_KEYS, CHANNELS, CHIP_TAGS, invalidText, type ChannelKey, type ChannelText, type ChannelView } from "../channels.ts";
 
 const KEY = "channels.config";
 
@@ -27,7 +27,7 @@ export function isChannelKey(key: string): key is ChannelKey {
   return (CHANNEL_KEYS as string[]).includes(key);
 }
 
-export async function channelView(key: ChannelKey): Promise<ChannelView> {
+export async function channelView(key: ChannelKey, includeFields = false): Promise<ChannelView> {
   const text = effective(key, await overrides());
   const def = CHANNELS[key];
   const pinned = new Set(text.rows.flatMap((r) => r.chips.map((c) => c.tag)));
@@ -36,7 +36,9 @@ export async function channelView(key: ChannelKey): Promise<ChannelView> {
     ? (await loadTrendingTags({ categories: def.categories, tags: AUTO_TOPIC_TAGS, limit: AUTO_TOPIC_LIMIT + pinned.size }))
       .filter((t) => !pinned.has(t.tag)).slice(0, AUTO_TOPIC_LIMIT)
     : [];
-  return { key, ...text, topics };
+  const fields = includeFields && key === "trends"
+    ? await loadTopicHighlights({ categories: def.categories, tags: Object.values(PROFESSIONS) }) : undefined;
+  return { key, ...text, topics, fields };
 }
 
 /** 后台页面：每个频道的默认值、现在的设置、是否改过，以及能用的标签。 */

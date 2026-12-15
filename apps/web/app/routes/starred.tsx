@@ -261,6 +261,7 @@ function BrowserCollection() {
 }
 
 const bookmarkKinds = (t: Translate) => [
+  { key: "field", label: t("专业", "Fields") },
   { key: "item", label: t("电力资讯", "Power industry") },
   { key: "opportunity", label: t("商机", "Opportunities") },
   { key: "procurement", label: t("招采", "Procurement") },

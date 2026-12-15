@@ -7,7 +7,7 @@ import { monthDayTime } from "@aihot/web/lib/format";
 import type { Calendar } from "../catalog.ts";
 import { Empty, ToolPage, useChange } from "./shared";
 
-export const handle = { home: "me", name: "重置监控" };
+export const handle = { home: "frontier", name: "重置监控" };
 export const headers = () => PRIVATE_HEADERS;
 export function meta() {
   return pageMeta({ locale: "zh", title: "重置监控", path: "/resets", noindex: true });

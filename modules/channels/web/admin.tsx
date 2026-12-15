@@ -62,7 +62,7 @@ export default function ChannelsAdmin() {
   const [action, setAction] = useState<{ key: ChannelKey; text: ChannelText | null } | null>(null);
 
   return (
-    <AdminPage title="频道设置" subtitle="政策动态、行业热点两个频道的标题、介绍和筛选项。保存后一分钟内生效。">
+    <AdminPage title="频道设置" subtitle="政策动态、电力专业两个频道的标题、介绍和筛选项。保存后一分钟内生效。">
       {channels.map((c) => (
         <ChannelForm key={`${c.key}:${c.customized}:${JSON.stringify(c.current)}`} c={c}
           onSave={(text) => setAction({ key: c.key, text })} onReset={() => setAction({ key: c.key, text: null })} />

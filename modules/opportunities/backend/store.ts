@@ -317,6 +317,16 @@ export async function noticeDetail(id: string, now = new Date()): Promise<Opport
   };
 }
 
+/** Only the web importer embeds the original article ID. Never infer a match from similar titles. */
+export async function articleProjects(articleIds: string[]) {
+  if (!articleIds.length) return new Map<string, { href: string; review: boolean }>();
+  const rows = await sql<{ notice_id: string; id: string; review: boolean }[]>`
+    SELECT DISTINCT ON (notice_id) notice_id, id::text AS id, verdict = 'maybe' AS review
+    FROM opp_items WHERE notice_id = ANY(${articleIds.map(id => "web-" + id)}::text[]) AND verdict IN ('relevant', 'maybe')
+    ORDER BY notice_id, review, ordinal`;
+  return new Map(rows.map(r => [r.notice_id.slice(4), { href: projectHref(r.notice_id, r.id), review: r.review }]));
+}
+
 /** A notice can have several projects and packages. Resolve each saved row independently, including closed bids. */
 export async function bookmarks(keys: string[]): Promise<BookmarkTarget[]> {
   const ids = bookmarkIds(keys, "opportunity");

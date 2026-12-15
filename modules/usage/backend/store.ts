@@ -15,7 +15,7 @@ export async function usageReport(q: { range?: number; day?: string; member?: nu
   const day = q.day && isValidDate(q.day) && q.day <= today ? q.day : today;
   const memberId = q.member !== undefined && Number.isInteger(q.member) && q.member > 0 ? q.member : null;
 
-  const [live, kept, [visitors], topPages, members, dayMembers, timeline] = await Promise.all([
+  const [live, kept, [visitors], topPages, members, dayMembers, timeline, sections] = await Promise.all([
     sql<UsageDay[]>`SELECT day::text AS day, count(*)::int AS views, count(DISTINCT member_id)::int AS visitors
       FROM usage_visits WHERE day >= ${from} AND day <= ${today} GROUP BY day`,
     sql<UsageDay[]>`SELECT day::text AS day, views, visitors FROM usage_daily WHERE day >= ${from} AND day <= ${today}`,
@@ -31,6 +31,25 @@ export async function usageReport(q: { range?: number; day?: string; member?: nu
       FROM usage_visits WHERE day = ${day} GROUP BY member_id ORDER BY views DESC, member_id`,
     memberId === null ? Promise.resolve([]) : sql<{ at: Date; path: string; title: string; device: "mobile" | "desktop" }[]>`
       SELECT at, path, title, device FROM usage_visits WHERE day = ${day} AND member_id = ${memberId} ORDER BY at LIMIT 500`,
+    sql<UsageReport["sections"]>`
+      WITH visits AS (
+        SELECT member_id, day, CASE split_part(path, '/', 2)
+          WHEN '' THEN '精选' WHEN 'all' THEN '全部动态' WHEN 'items' THEN '资讯详情'
+          WHEN 'daily' THEN '简报' WHEN 'weekly' THEN '简报' WHEN 'monthly' THEN '简报'
+          WHEN 'trends' THEN '电力专业' WHEN 'topics' THEN '主题索引'
+          WHEN 'ai' THEN 'AI 前沿' WHEN 'models' THEN '模型工具' WHEN 'resets' THEN '模型工具'
+          WHEN 'free-tokens' THEN '模型工具' WHEN 'claims' THEN '模型工具'
+          WHEN 'opportunities' THEN '匹配项目' WHEN 'procurement' THEN '市场公告'
+          WHEN 'policy' THEN '政策文件库' WHEN 'policy-news' THEN '政策动态' WHEN 'research' THEN '研报库'
+          WHEN 'starred' THEN '收藏' WHEN 'search' THEN '搜索'
+        END AS name
+        FROM usage_visits WHERE day BETWEEN ${addDays(today, 1 - Math.min(range, RAW_DAYS))} AND ${today}
+      ), readers AS (
+        SELECT name, member_id, count(*) AS views, count(DISTINCT day) AS days
+        FROM visits WHERE name IS NOT NULL GROUP BY name, member_id
+      )
+      SELECT name, count(*)::int AS visitors, count(*) FILTER (WHERE days > 1)::int AS returning, sum(views)::int AS views
+      FROM readers GROUP BY name ORDER BY visitors DESC, views DESC, name`,
   ]);
 
   // 一天的明细要么还在 usage_visits，要么已汇总进 usage_daily，两边不会同时有。
@@ -44,7 +63,7 @@ export async function usageReport(q: { range?: number; day?: string; member?: nu
     trend,
     dayMembers: dayMembers.map((r): UsageMember => ({ memberId: r.member_id, name: r.name, views: r.views, pages: r.pages, lastAt: r.last_at.toISOString() })),
     timeline: timeline.map((r): UsageEntry => ({ at: r.at.toISOString(), path: r.path, title: r.title, device: r.device })),
-    topPages,
+    topPages, sections,
     members: members.map((r): UsageActivity => ({ memberId: r.member_id, name: r.name, views: r.views, days: r.days, lastAt: r.last_at.toISOString() })),
     retentionDays: RAW_DAYS,
   };

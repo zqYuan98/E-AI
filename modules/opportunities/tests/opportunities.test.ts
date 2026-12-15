@@ -21,7 +21,7 @@ import { opportunities } from "../server.ts";
 import { discoverCycle, processCycle } from "../backend/run.ts";
 import { formatCeiling, pushSheet, sheetSlot, sitePage } from "../backend/push.ts";
 import { appliesTo, isBoilerplate, itemRequirements, splitCombined, summarize } from "../backend/requirements.ts";
-import { deadlineAt, exportOpportunities, listOpportunities, isExpired, packageLabel, platformOf } from "../backend/store.ts";
+import { articleProjects, deadlineAt, exportOpportunities, listOpportunities, isExpired, packageLabel, platformOf } from "../backend/store.ts";
 import { noticeFromText, verified } from "../backend/details.ts";
 
 test("公告固定条款只恢复有原文依据的截止时间与资格，保留联合体例外", () => {
@@ -384,6 +384,11 @@ test("tender notices from other platforms join as one project each, split by pla
     [`web-${ids.hit}`]: "relevant/model", [`web-${ids.maybe}`]: "maybe/model", [`web-${ids.excluded}`]: "irrelevant/exclude",
     [`web-${ids.powerchina}`]: "relevant/model",
   }, "results and candidate lists are not opportunities");
+  const links = await articleProjects([ids.hit, ids.maybe, ids.excluded]);
+  assert.equal(links.size, 2);
+  assert.equal(links.get(ids.hit)?.review, false);
+  assert.ok(links.get(ids.hit)?.href.startsWith(`/opportunities/web-${ids.hit}#item-`));
+  assert.equal(links.get(ids.maybe)?.review, true);
   assert.equal(prompts.slice(prompted).filter((p) => p.includes("#2 项目：") && !p.includes("【我司资质】")).length, 1, "the platforms' items are screened in one batch");
 
   await pushSheet(nextSlot());

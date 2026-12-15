@@ -39,7 +39,7 @@ export interface TenderFacts {
 /** 列表的几个视图。“其他”是认不出阶段的招采类资料（例如采购动态的报道），有才出现。 */
 export type TenderView = "open" | "result" | "early" | "call" | "other";
 export const VIEWS: readonly TenderView[] = ["open", "result", "early", "call", "other"];
-export const VIEW_LABELS: Record<TenderView, string> = { open: "可投标", result: "中标结果", early: "项目前期", call: "申报通知", other: "其他" };
+export const VIEW_LABELS: Record<TenderView, string> = { open: "招标公告", result: "中标结果", early: "项目前期", call: "申报通知", other: "其他" };
 
 /** 本站业务的重点省份（industry/prompts/selection-score.md 写的皖甘宁滇）：地区筛选排在最前，可以一起选中。 */
 export const FOCUS_REGIONS: readonly string[] = ["安徽", "甘肃", "宁夏", "云南"];
@@ -48,6 +48,7 @@ export const FOCUS = "focus";
 export const FOCUS_LABEL = "重点省份（皖甘宁滇）";
 
 export interface TenderRow {
+  project?: { href: string; review: boolean };
   /** 站内条目：/items/:id。 */
   id: string;
   title: string;

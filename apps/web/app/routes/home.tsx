@@ -8,6 +8,8 @@ import { pageReuse } from "../lib/page-reuse";
 import { filterKeep, filterParams, hasFeedFilters, itemListLd, listPath, pageMeta, readFilters, siteLd } from "../lib/seo";
 import { hotInNav } from "../components/shell/nav";
 import type { Screen } from "../components/shell/screens";
+import { webModules } from "../site-modules";
+import { timelineParams } from "../features/feed/timeline-params";
 import { Timeline } from "../features/feed/Timeline";
 import { HotTopics } from "../features/feed/HotTopics";
 import { ActiveFilters, CategoryTabs, FeedBar, SearchField, TagClear } from "../features/feed/Filters";
@@ -25,9 +27,13 @@ export async function loader({ request }: Route.LoaderArgs) {
   if (q && q.trim()) throw redirect(localizePath(`/all${url.search}`, locale));
   const filters = readFilters(url.searchParams);
   const upstream = new Headers();
-  const data = await loadOr404<TimelineResponse>(listPath(apiIn("/timeline", locale), filterParams(filters)), { request, responseHeaders: upstream, signal: request.signal });
+  const featured = !hasFeedFilters(filters) && webModules().find(m => m.featured)?.featured;
+  const [data, intro] = await Promise.all([
+    loadOr404<TimelineResponse>(listPath(apiIn("/timeline", locale), timelineParams(filters)), { request, responseHeaders: upstream, signal: request.signal }),
+    featured ? loadOr404<unknown>(featured.path, { request, signal: AbortSignal.any([request.signal, AbortSignal.timeout(1000)]) }).catch(() => null) : null,
+  ]);
   // A minute at most, here and on /all: new selections must not wait longer at the edge or in a browser.
-  return cachedPage(60, { data, filters }, upstream);
+  return cachedPage(60, { data, filters, intro }, upstream);
 }
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
@@ -50,7 +56,8 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
 }
 
 export default function Home() {
-  const { data, filters } = useLoaderData<typeof loader>();
+  const { data, filters, intro } = useLoaderData<typeof loader>();
+  const Intro = webModules().find(m => m.featured)?.featured?.Intro;
   const t = useT();
   const locale = useLocale();
   const shownTag = filters.tag ? displayTagIn(filters.tag, locale) : null;
@@ -70,6 +77,7 @@ export default function Home() {
         <SearchField keep={filterKeep(filters)} />
       </div>
 
+      {Intro && intro != null && <Intro data={intro} />}
       {data.hot && hotInNav && <HotTopics entries={data.hot} />}
 
       <Timeline initial={data} filters={data.filters} />

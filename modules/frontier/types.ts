@@ -54,7 +54,12 @@ export interface Activity {
   events: ResetEvent[];
 }
 
+export const newsKinds = {
+  power: "电力相关", "ai-models": "模型", "ai-products": "产品", tip: "使用技巧", paper: "论文", industry: "产业", opinion: "观点",
+};
 export interface Briefing {
+  kind: string;
+  facets: { key: string; label: string; count: number }[];
   news: News[];
   models: ModelList | null;
   activity: Activity[];
@@ -67,8 +72,9 @@ export interface Briefing {
 }
 
 export function originalLink(raw?: string | null): string | null {
-  if (typeof raw !== "string" || !URL.canParse(raw)) return null;
-  const url = new URL(raw);
+  if (typeof raw !== "string") return null;
+  let url: URL;
+  try { url = new URL(raw); } catch { return null; }
   if (!/^https?:$/.test(url.protocol) || url.username || url.password || /(^|\.)aihot\.news\.?$/i.test(url.hostname)) return null;
   return url.href;
 }

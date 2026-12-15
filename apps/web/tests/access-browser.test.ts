@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { before, after, test } from "node:test";
 import { chromium, webkit, expect, type Browser, type BrowserContext } from "@playwright/test";
-import { startWebServer, waitForHydration, type WebServer } from "./web-server.ts";
+import { itemDetail, startWebServer, waitForHydration, type WebServer } from "./web-server.ts";
 
 let web: WebServer;
 let chrome: Browser;
@@ -64,6 +64,15 @@ const api = createServer((req, res) => {
   if (path === "/api/admin/access/members") return json(admin ? 200 : 403, { rows });
   if (path === "/api/admin/nav-counts") return json(200, {});
   if (path === "/api/site/meta") return json(200, { changelogVersion: null });
+  if (path === "/api/site/channels/trends") return json(200, {
+    key: "trends", title: "电力专业", lead: "", topics: [], rows: [],
+    fields: [{ tag: "配网", recent: 1, total: 2, lead: { id: "notice", title: "内部标题", at: "2026-11-30T00:00:00Z" } }],
+  });
+  if (path.startsWith("/api/site/items/")) {
+    const id = path.split("/").at(-1)!;
+    const original = id === "notice" ? "https://www.nea.gov.cn/news/12.html" : "https://www.nea.gov.cn/news/12.html?token=private";
+    return json(200, itemDetail({ id, title: "内部标题", links: { original } }));
+  }
   if (path === "/api/site/timeline") return json(200, { filters: { category: null, channel: "all", tag: null }, cards: [], nextCursor: null, hot: null, dayCounts: {} });
   if (path === "/api/site/pool") return json(200, { filters: { channel: "all", category: null, tag: null, q: null, tab: "time" }, items: [], page: 1, pageCount: 1, total: 0, todayCount: 0, freshness: null });
   if (path === "/api/health") return json(200, { ok: true });
@@ -253,5 +262,27 @@ test("offline history restoration never reveals a hidden private document", asyn
     await ctx.setOffline(false);
     await page.goto(web.origin + "/");
     await expect(page.getByText("登录工作空间", { exact: true })).toBeVisible();
+  } finally { await ctx.close(); }
+});
+
+test("the member directory links to the article and copies just the public original", async () => {
+  const ctx = await context(chrome);
+  try {
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: web.origin });
+    await ctx.route("**/api/access/bookmarks?keys=1", route => route.fulfill({ json: { owner: "member:1", keys: ["field:storage"] } }));
+    const page = await login(ctx);
+    const shortcuts = page.getByRole("navigation", { name: "电力专业" });
+    await expect(shortcuts.getByRole("link", { name: /储能/ })).toContainText("0");
+    await expect(shortcuts.getByRole("link", { name: /配网/ })).toHaveCount(0);
+    const nav = page.getByRole("navigation", { name: "主导航" });
+    await expect(nav.getByRole("link", { name: "商机中心" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "市场公告" })).toHaveCount(0);
+    await nav.getByRole("link", { name: "电力专业" }).click();
+    await page.getByRole("link", { name: "内部标题" }).click();
+    await page.getByRole("button", { name: "复制原文链接" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("https://www.nea.gov.cn/news/12.html");
+    await page.goto(web.origin + "/items/signed");
+    await expect(page.getByRole("heading", { name: "内部标题" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /分享原文|复制原文链接|更多操作/ })).toHaveCount(0);
   } finally { await ctx.close(); }
 });

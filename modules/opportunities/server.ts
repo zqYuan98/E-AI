@@ -16,6 +16,7 @@ import { createGroup, deleteGroup, listGroups, updateGroup } from "./backend/gro
 import { pushEnabled, pushSheet, pushTest } from "./backend/push.ts";
 import { discoverCycle, processCycle, requestRun } from "./backend/run.ts";
 import { bookmarks, counts, exportOpportunities, readerLists, listOpportunities, listPlatforms, noticeDetail, recentNotices, retention, retryNotice, type ListQuery } from "./backend/store.ts";
+export { articleProjects } from "./backend/store.ts";
 import type { OpportunityAdmin } from "./types.ts";
 
 const bodyOf = (req: { body: unknown }) => (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
