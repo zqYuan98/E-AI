@@ -45,6 +45,21 @@ async function highScore(id:string){
   await publishArticle(id);
 }
 
+test('a relayed list still requires the configured address, parses source dates and deduplicates',async()=>{
+  const id = 'relay-' + T;
+  const url = base + '/rss';
+  await sql`INSERT INTO sources(id,name,kind,tier,participation_mode,config,cursor,next_fetch_at)
+    VALUES(${id},'Local listing','rss','T1','editorial',${sql.json({feedUrl:url})},${sql.json({initializedAt:new Date().toISOString()})},'2100-01-01')`;
+  const page = Buffer.from(`<rss version="2.0"><channel><item><title>Example new article</title><link>${base}/feed-item</link><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`);
+  const read = (address: string, body = page) => collectSource(id, { snapshot: { url: address, body } });
+  assert.equal((await read(base + '/wrong')).status, 'failed');
+  assert.equal((await read(url, Buffer.from('<html>denied</html>'))).status, 'failed');
+  assert.equal((await read(url)).created, 1);
+  assert.equal((await read(url)).created, 0);
+  await sql`UPDATE sources SET enabled=false WHERE id=${id}`;
+  assert.equal((await read(url)).status, 'skipped');
+});
+
 test('a previously unseen, undated tail cannot become selected news, heat, a report or a queued push',async()=>{
   const now=new Date();
   listing=Array.from({length:60},(_,i)=>({url:`${base}/known-${i}`,title:`Known ${i}`,date:now.toISOString(),summary:body}));

@@ -11,7 +11,7 @@ import { buttonClass } from "@aihot/web/components/ui/Controls";
 import { roles, type Member } from "../types";
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  return adminGet<{ rows: Member[] }>(request, "/api/admin/access/members");
+  return adminGet<{ rows: Member[]; monitor: string | null }>(request, "/api/admin/access/members");
 }
 export const meta = () => [{ title: "成员管理" }, { name: "robots", content: "noindex, nofollow" }];
 const field = "mt-1.5 h-10 w-full rounded-control border border-line-strong bg-surface px-3 text-ui-body-sm text-ink focus:border-accent";
@@ -30,8 +30,47 @@ function generatePassword(length = 16): string {
   return out.join("");
 }
 
+function Monitor({ created }: { created: string | null }) {
+  const { busy, run } = useAdminAction();
+  const [issued, setIssued] = useState<{ token: string; created: string } | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  async function copyValue(value: string, message: string) {
+    try { await copyText(value); toast(message, "ok"); }
+    catch { toast("复制失败，请手动选中后复制", "error"); }
+  }
+  return <Card title="Muse 只读监控">
+    <div className="space-y-3 text-ui-label text-ink-3">
+      <p>可检查服务状态和异常数量。无法读取公告、成员、账单或修改设置。</p>
+      <button type="button" className={buttonClass("secondary")} onClick={() => {
+        const base = window.location.origin;
+        void copyValue(`每 5 分钟检查天枢AI资讯。匿名 GET ${base}/login 和 ${base}/admin/login，检查网页是否正常显示。仅对 GET ${base}/api/internal/monitor/status 使用凭证库中的 Bearer 凭证，禁止跟随重定向或输出凭证。连续两次请求失败、响应超过 10 分钟未更新、状态为 critical 或 warning 时，报告异常项和数量。相同异常只提醒一次，恶化及恢复再通知。billingUnverified 是历史待核账数量，单独记录，不自动重试或核销。只读巡检，不执行修复。未配置凭证时先检查两个登录页并说明后台尚未接入。`, "巡检说明已复制，里面不含凭证");
+      }}>复制巡检说明</button>
+      {!created && !issued ? <div><button type="button" disabled={busy} className={buttonClass("primary")} onClick={async () => {
+        const result = await run<{ token: string; created: string }>("POST", "/api/admin/monitor", { action: "create" });
+        if (result) setIssued(result);
+      }}>{busy ? "生成中…" : "生成只读凭证"}</button></div> : <>
+        {issued && (!created || issued.created === created) ? <>
+          <p role="status">仅本次可复制。请粘贴到 Muse 的密钥设置中，请勿发到聊天里。</p>
+          <input type="password" aria-label="只读凭证" className={field} readOnly autoComplete="off" value={issued.token} onFocus={e => e.target.select()} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={buttonClass("primary")} onClick={() => copyValue(issued.token, "只读凭证已复制")}>复制凭证</button>
+            <button type="button" className={buttonClass("secondary")} disabled={!created} onClick={() => setIssued(null)}>已保存，隐藏</button>
+          </div>
+        </> : <p>已生成凭证。丢失时请先撤销，再生成新凭证。</p>}
+        <button type="button" disabled={busy || !created} className={small} onClick={() => setConfirm(true)}>撤销凭证</button>
+      </>}
+    </div>
+    <ReasonDialog open={confirm} requireReason={false} danger title="撤销监控凭证？" description="Muse 将立即失去后台巡检权限。重新接入需要更换凭证。" confirmLabel="撤销凭证"
+      busy={busy} onClose={() => setConfirm(false)} onSubmit={async () => {
+        if (!await run("POST", "/api/admin/monitor", { action: "revoke", created }, { success: "只读凭证已撤销" })) return false;
+        setIssued(null);
+        return true;
+      }} />
+  </Card>;
+}
+
 export default function Members() {
-  const { rows } = useLoaderData<typeof loader>();
+  const { rows, monitor } = useLoaderData<typeof loader>();
   const { run, busy, pending } = useAdminAction();
   const [reset, setReset] = useState<Member | null>(null);
   const [error, setError] = useState("");
@@ -93,7 +132,7 @@ export default function Members() {
             <button disabled={busy} className={buttonClass("secondary")} onClick={() => setToggle(member)}>{member.disabled ? "恢复" : "停用"}</button></div>
         </li>)}</ul>
       </Card>
-      <div ref={formCard}>
+      <div ref={formCard} className="space-y-5">
         <Card title={reset ? `重置密码 · ${reset.name}` : "创建成员"}>
           <form key={reset?.id ?? "new"} onSubmit={event => submit(event, reset ?? undefined)} className="space-y-4">
             {!reset && <><label className="block text-ui-label text-ink-2">用户名<input className={field} name="username" required pattern="[A-Za-z0-9_.-]{3,64}" minLength={3} maxLength={64} autoComplete="off" /><span className="mt-1 block text-ui-caption-sm text-ink-4">3–64 位字母、数字或 ._-</span></label><label className="block text-ui-label text-ink-2">显示名称<input className={field} name="name" maxLength={120} autoComplete="off" placeholder="不填就用用户名" /></label></>}
@@ -108,6 +147,7 @@ export default function Members() {
             <div className="flex gap-2"><button disabled={busy} className={buttonClass("primary")} type="submit">{busy ? "处理中…" : reset ? "确认重置" : "创建成员"}</button>{reset && <button type="button" className={buttonClass("secondary")} onClick={() => { setReset(null); setVisible(false); }}>取消</button>}</div>
           </form>
         </Card>
+        <Monitor created={monitor} />
       </div>
     </div>
     <ReasonDialog open={!!change} requireReason={false} title={change ? "将「" + change.member.name + "」改为" + roles[change.role] + "？" : ""}

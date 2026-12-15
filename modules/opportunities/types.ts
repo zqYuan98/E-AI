@@ -251,7 +251,7 @@ export interface OpportunityAdmin {
   groups: PushGroup[];
   notices: Array<{
     id: string; source: SourceKey; title: string; status: string; error: string; url: string;
-    itemCount: number; relevant: number; maybe: number; discoveredAt: string; backfill: boolean;
+    needsReview: boolean; itemCount: number; relevant: number; maybe: number; discoveredAt: string; backfill: boolean;
     /** 推到了哪些群。 */
     pushedGroups: string[];
   }>;
@@ -284,6 +284,8 @@ export interface FetcherResult {
   notice: FetcherNotice;
   sha256: string;
   complete: boolean;
+  /** 所有文件可读，原表缺字段或多份清单未能唯一关联。 */
+  reviewOnly?: boolean;
   warnings: string[];
   items: FetcherItem[];
   /** Word 公告的正文（最多 3 万字）：抽通用要求和时间；附件里没有需求表时也按它判断。 */

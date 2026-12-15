@@ -42,6 +42,8 @@ export function registerAccessGuard(app: FastifyInstance): void {
     // A missing route is private too. No database query or release information in anonymous health.
     if (read && route === "/api/health") return reply.send({ ok: true });
     if (read && route && OPEN_READS.has(route)) return;
+    // Its handler requires its own read-only token even for an authenticated administrator.
+    if (req.method === "GET" && route === "/api/internal/monitor/status") return;
     // Only these machine routes use the tenders module's bearer-token check; no prefix-wide exemption.
     if ((read && (route === "/api/internal/tenders/feed" || route === "/api/internal/tenders/status"))
       || (req.method === "PUT" && route === "/api/internal/tenders/watch")) return;

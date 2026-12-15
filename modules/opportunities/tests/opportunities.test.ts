@@ -22,7 +22,20 @@ import { discoverCycle, processCycle } from "../backend/run.ts";
 import { formatCeiling, pushSheet, sheetSlot, sitePage } from "../backend/push.ts";
 import { appliesTo, isBoilerplate, itemRequirements, splitCombined, summarize } from "../backend/requirements.ts";
 import { deadlineAt, exportOpportunities, listOpportunities, isExpired, packageLabel, platformOf } from "../backend/store.ts";
-import { verified } from "../backend/details.ts";
+import { noticeFromText, verified } from "../backend/details.ts";
+
+test("公告固定条款只恢复有原文依据的截止时间与资格，保留联合体例外", () => {
+  const q = "本次采购要求响应供应商须为中华人民共和国境内依法注册的法人。";
+  const doc_text = q + "除专用资格要求中明确接受联合体响应的项目外，不接受联合体响应。首次响应文件提交的截止时间（首次响应截止时间，下同）：2026年12月23日9：00";
+  const n = { title: "采购", buyer: "", file_deadline: "", opening_time: "", doc_text };
+  const d = noticeFromText(n)!;
+  assert.equal(d.times.bidDeadline, "2026-12-23 09:00");
+  assert.equal(d.consortium, "");
+  assert.equal(d.requirements[0]!.quote, q);
+  assert.equal(d.requirements.length, 2);
+  assert.equal(noticeFromText({ ...n, doc_text: doc_text.replace("23日", "32日") }), null);
+  assert.equal(noticeFromText({ ...n, doc_text: q }), null);
+});
 import { DEFAULT_PROFILE, matchKeywords, validateProfile } from "../backend/profile.ts";
 import type { FetcherItem, FetcherNotice, FetcherResult } from "../types.ts";
 

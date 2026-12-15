@@ -74,7 +74,9 @@ GOODS_NAMES = 12
 
 def notice_text(files):
     """Word 公告的正文：平台从里面抽通用资格、业绩要求和时间；附件里没有需求表时也靠它把整份公告当一个项目判断。"""
-    text = ' '.join(f.text for f in files if getattr(f, 'text', ''))
+    # Keep the announcement ahead of manuals and supplementary sheets when applying the text limit.
+    ordered = sorted(files, key=lambda f: getattr(f, 'kind', '') not in ('docx', 'doc'))
+    text = ' '.join(f.text for f in ordered if getattr(f, 'text', ''))
     text = re.sub(r'\[word/[^\]\s]+\.xml\]', ' ', text)
     text = re.sub(r'\s+', ' ', text).strip()
     return text[:TEXT_CHARS]
@@ -207,6 +209,7 @@ class Service:
             return {
                 'notice': notice_json(downloaded.notice), 'sha256': downloaded.sha256,
                 'complete': bool(result.complete), 'warnings': capped(result.warnings),
+                **({'reviewOnly': True} if result.review_only else {}),
                 'items': [item_json(row) for row in bid_units(result.rows)],
                 'text': notice_text(result.files),
             }

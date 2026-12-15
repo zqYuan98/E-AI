@@ -48,6 +48,7 @@ class ParsedFile:
     sheets: list[dict[str, Any]] = field(default_factory=list)
     text: str = ''
     error: str = ''
+    review_only: bool = False
 
 
 @dataclass
@@ -56,6 +57,7 @@ class ParseResult:
     files: list[ParsedFile] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     complete: bool = False
+    review_only: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

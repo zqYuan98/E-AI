@@ -393,7 +393,7 @@ async function withinDeadline<T>(work: Promise<T>, signal: AbortSignal): Promise
   }
 }
 
-function decodeBody(body: Buffer, contentType: string | null): string {
+export function decodeBody(body: Buffer, contentType: string | null): string {
   // A media-type parameter may be a quoted string: charset="gb2312".
   const m = /charset="?([\w-]+)/i.exec(contentType ?? "");
   let charset = m?.[1]?.toLowerCase() ?? "utf-8";

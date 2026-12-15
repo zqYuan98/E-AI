@@ -165,6 +165,7 @@ export default function OpportunityDetail() {
   const note = NOTICE_STATUS_NOTES[n.status];
   const gaps = [
     [/OCR|Word 普通正文/, "图片和扫描件需人工核对"],
+    [/原表有缺项|限价单位不明确/, "标包和限价请核对原件"],
     [/标识|编号|包号|未能识别/, "部分标包无法对应"],
     [/不支持|解压失败/, "部分附件无法读取"],
   ] as const;

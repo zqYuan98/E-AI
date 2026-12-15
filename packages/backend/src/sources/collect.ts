@@ -15,6 +15,7 @@ import { queueProcessing } from "../jobs/content.ts";
 import { JINA_URL_PATTERN } from "../providers/jina.ts";
 import { BudgetExceededError, completeReceipt } from "../providers/receipts.ts";
 import { socialdataServerError } from "../providers/socialdata.ts";
+import type { ListingOptions } from "./listing-fetch.ts";
 import { fetchRss } from "./rss.ts";
 import { fetchDetail, isCallToActionTitle, jinaDetailFields, needsTitle, readWebList, type DetailNeed } from "./web-list.ts";
 import { unsupportedConfig } from "./config-keys.ts";
@@ -422,7 +423,7 @@ async function recordFetch(
 }
 
 /** `xSince` reads an X account again from that post, without moving its watermark back. */
-export async function collectSource(sourceId: string, opts: { force?: boolean; xSince?: string } = {}): Promise<CollectResult> {
+export async function collectSource(sourceId: string, opts: ListingOptions & { xSince?: string } = {}): Promise<CollectResult> {
   const source = await loadSource(sourceId);
   if (!source) return { sourceId, status: "skipped", found: 0, created: 0, revised: 0, error: "missing" };
   if (!source.enabled && !opts.force) return { sourceId, status: "skipped", found: 0, created: 0, revised: 0, error: "paused" };
@@ -465,8 +466,8 @@ export async function collectSource(sourceId: string, opts: { force?: boolean; x
       // Changed detail rules require the listing again even when its bytes did not change.
       const expiredDates = Object.values(source.cursor?.detailDatedOut ?? {}).some(read => !currentDateRead(read as DatedOut[string]));
       const force = Boolean(opts.force || expiredDates || !!rules && source.cursor?.detailRules !== rules);
-      const read = source.kind === "rss" ? await fetchRss(source, { force })
-        : source.kind === "web_list" ? await readWebList(source, { force })
+      const read = source.kind === "rss" ? await fetchRss(source, { force, snapshot: opts.snapshot })
+        : source.kind === "web_list" ? await readWebList(source, { force, snapshot: opts.snapshot })
         : await readJsonList(source, { force });
       candidates = read.candidates;
       // The first import keeps only part of the listing: the next run reads all of it once before
@@ -495,6 +496,7 @@ export async function collectSource(sourceId: string, opts: { force?: boolean; x
       detail = { pages: x.pages, truncated: x.truncated, backlog: x.backlog.length, backlogPages: x.backlogPages, dropped: x.dropped };
     }
     found = candidates.length;
+    if (opts.snapshot) detail = { reader: "relay" };
     candidates = await listingEntries(source, candidates);
     // Admission of old archive entries and detail recovery both need the same stored identities.
     // A later date correction must still reach material that was already admitted without a date.

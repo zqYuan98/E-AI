@@ -22,7 +22,7 @@ export const noticeId = (n: Pick<FetcherNotice, "source" | "external_id">) => `$
 interface NoticeRow {
   id: string; source: SourceKey; category: string; url: string; title: string; batch: string; buyer: string; published: string;
   file_deadline: string; opening_time: string; status: string; error: string; attempts: number; item_count: number;
-  package_count: number; warnings: string[]; screened: boolean; backfill: boolean; discovered_at: Date;
+  package_count: number; needs_review: boolean; warnings: string[]; screened: boolean; backfill: boolean; discovered_at: Date;
   source_name: string; details: NoticeDetails | null;
 }
 
@@ -123,14 +123,16 @@ function wholeNotice(result: FetcherResult): FetcherResult["items"] {
 /** 附件解析结果落库：公告字段以详情为准，项目整批替换（重新抓取时以最新附件为准），等待筛选；公告正文留着抽要素。 */
 export async function saveFetched(id: string, fetched: FetcherResult): Promise<number> {
   const result = fetched.items.length > 0 ? fetched : { ...fetched, items: wholeNotice(fetched), warnings: ["附件里没有需求表，按整份公告判断", ...fetched.warnings] };
+  const review = result.reviewOnly === true && fetched.items.length > 0;
+  const warnings = review ? ["附件已读取。原表有缺项或不同清单无法唯一对应，保留原行，标包和限价请核对原件。", ...result.warnings] : result.warnings;
   const n = result.notice;
   const meta = n.metadata ?? {};
   const packages = new Set(result.items.map((i) => `${i.section}\u0001${i.package}`)).size;
   await sql.begin(async (tx) => {
     await tx`UPDATE opp_notices SET title = ${n.title}, batch = ${n.batch}, buyer = ${n.buyer}, published = ${n.published},
         file_deadline = ${meta.procurement_file_deadline ?? ""}, opening_time = ${meta.opening_time ?? ""},
-        status = ${result.complete ? "parsed" : "partial"}, error = '', file_sha256 = ${result.sha256},
-        item_count = ${result.items.length}, package_count = ${packages}, warnings = ${tx.json(result.warnings.slice(0, 50) as never)},
+        status = ${result.complete || review ? "parsed" : "partial"}, needs_review = ${review}, error = '', file_sha256 = ${result.sha256},
+        item_count = ${result.items.length}, package_count = ${packages}, warnings = ${tx.json(warnings.slice(0, 50) as never)},
         doc_text = ${result.text ?? ""}, details = NULL, details_failures = 0, screened = false, fetched_at = now()
       WHERE id = ${id}`;
     await tx`DELETE FROM opp_items WHERE notice_id = ${id}`;
@@ -341,6 +343,7 @@ export async function recentNotices(limit = 50) {
     GROUP BY n.id ORDER BY n.discovered_at DESC LIMIT ${limit}`;
   return rows.map((n) => ({
     id: n.id, source: n.source, title: n.title, status: n.status, error: n.error, url: n.url, itemCount: n.item_count,
+    needsReview: n.needs_review,
     relevant: n.relevant, maybe: n.maybe, discoveredAt: n.discovered_at.toISOString(), pushedGroups: n.pushed_groups, backfill: n.backfill,
   }));
 }

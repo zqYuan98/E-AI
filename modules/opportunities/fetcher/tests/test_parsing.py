@@ -629,6 +629,36 @@ class ParsingTests(unittest.TestCase):
         self.assert_rejected(result)
         self.assertEqual(len(result.rows), 2)
 
+    def test_review_is_only_for_covered_rows_never_an_unread_file(self):
+        row = ['标01', '包001', '配电设备', '更换绝缘子']
+        table = workbook([('需求', sheet_xml([['分标编号', '分包名称/包号', '项目名称', '采购范围'], row]))])
+        result = self.parse(table, '表格.xlsx')
+        self.assertTrue(result.review_only)
+        self.assertEqual(result.rows[0].package, '包001')
+        self.assertEqual(result.rows[0].request_id, '')
+        for broken in (b'%PDF-1.7 invalid', b'not a pdf'):
+            partial = self.parse(pack({'表格.xlsx': table, '补充.pdf': broken}))
+            self.assertFalse(partial.complete)
+            self.assertFalse(partial.review_only)
+        self.assertFalse(self.parse(pack({'表格.xlsx': table, '损坏.xlsx': b'wrong'})).review_only)
+
+    def test_supplement_keeps_text_and_only_skips_matching_office_lock(self):
+        form = workbook([('表', sheet_xml([['应答文件递交登记列表'], ['现场登记']]))])
+        result = self.parse(pack({'登记表.xlsx': form, '~$登记表.xlsx': b'owner'}))
+        self.assertTrue(result.complete, result.warnings)
+        self.assertIn('现场登记', result.files[1].text)
+        self.assertFalse(result.rows)
+        self.assert_rejected(self.parse(pack({'~$无正式文件.xlsx': b'owner'})))
+
+    def test_explicit_goods_reference_unites_lines_with_their_own_package(self):
+        main = [['分标编号', '包号', '包名称', '采购内容', '网省采购申请号'],
+                ['S', '9', '车辆租赁', '详见货物清单', '详见货物清单']]
+        lines = [['分标编号', '包号', '包名称', '网省采购申请号帐号', '物料编码', '物料描述'],
+                 ['S', '9', '车辆租赁', '', '001', '货车'], ['S', '9', '车辆租赁', '', '002', '客车']]
+        result = self.parse(workbook([('需求表', sheet_xml(main)), ('货物清单', sheet_xml(lines))]), '清单.xlsx')
+        self.assertEqual(len(result.rows), 1)
+        self.assertEqual(len(result.rows[0].evidence), 3)
+
     def test_unknown_schema_empty_workbook_and_unsupported_file_explicit(self):
         result = self.parse(pack({'unknown.xlsx': workbook([('陌生表', sheet_xml([['其他字段'], ['数据']]))]),
                                  'readme.pdf': b'%PDF-unsupported', 'valid.xlsx': workbook()}))

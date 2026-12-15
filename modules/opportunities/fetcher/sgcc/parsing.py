@@ -15,6 +15,7 @@ import posixpath
 import re
 import stat
 import struct
+import time
 import unicodedata
 import zipfile
 import zlib
@@ -25,6 +26,7 @@ from typing import Any
 from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 
+from .documents import document_text
 from .contracts import Evidence, ParsedFile, ParseResult, ProjectRow
 
 MAX_TOTAL_BYTES = 100 * 1024 * 1024
@@ -357,6 +359,15 @@ def _display_number(value: Decimal, code: str) -> tuple[str, str]:
     if code in ('General', '@'):
         return plain, ''
     # 纯日期格式（yyyy/mm/dd、yyyy-m-d、yyyy年m月d日）：Excel 1900 日期系统的序号换成同样写法的日期。
+    if code == r'0;[Red]\(0\)' and value >= 0:
+        code = '0'
+    if code == 'builtin:46' and 0 <= value <= 1_000_000:
+        # Excel [h]:mm:ss also encodes the three scoring weights in some tenders.
+        h, rem = divmod(round(value * 86400), 3600)
+        return f'{h}:{rem // 60:02d}:{rem % 60:02d}', ''
+    if code == 'builtin:14':
+        code = 'yyyy-mm-dd'
+    code = code.removesuffix(';@')
     date = re.fullmatch(r'(yyyy|yy)([-/.年])(m{1,2})([-/.月])(d{1,2})(日?)', code.lower())
     if date and value >= 61 and value < 2958466:
         day = datetime.date(1899, 12, 30) + datetime.timedelta(days=int(value))
@@ -452,18 +463,18 @@ def _cell(element: ET.Element, shared: list[str], formats: list[str]) -> _Cell:
 
 
 _ALIASES = {
-    'batch': ('批次编号', '批次号', '采购批次编号', '招标编号'),
+    'batch': ('批次编号', '批次号', '采购批次编号', '招标编号', '计划批次编号'),
     'section': ('分标编号', '分标号', '标段编号', '标段号', '标段'),
     'section_name': ('分标名称', '标段名称'),
-    'package': ('包号', '包编号', '标包编号', '包件编号', '分包'),
+    'package': ('包号', '包编号', '标包编号', '包件编号', '分包', '分包名称/包号'),
     'subpackage': ('子包号', '子包编号', '分包编号'),
     'package_name': ('包名称', '标包名称', '包件名称', '分包名称'),
-    'project_name': ('项目名称', '工程名称', '采购项目名称', '工程项目名称'),
-    'buyer': ('项目单位', '采购人', '采购单位', '需求单位', '建设单位'),
-    'scope': ('采购内容', '采购范围', '服务内容', '工作内容', '项目概况', '招标范围', '物料(服务)名称',
+    'project_name': ('项目名称', '工程名称', '采购项目名称', '工程项目名称', '招标项目标段名称'),
+    'buyer': ('项目单位', '采购人', '采购单位', '需求单位', '建设单位', '项目需求单位'),
+    'scope': ('采购内容', '采购范围', '服务内容', '工作内容', '项目概况', '招标范围', '工程规模及概况', '物料(服务)名称',
               '物资名称', '物料名称', '物资描述', '物料描述'),
-    'qualifications': ('响应供应商资质要求', '投标人资质要求', '供应商资质要求', '资质要求', '资格要求', '专用资格要求', '专用资格要求/业绩资质要求'),
-    'personnel': ('项目负责人要求', '项目经理要求', '人员要求'),
+    'qualifications': ('响应供应商资质要求', '投标人资质要求', '供应商资质要求', '资质要求', '专用资质要求', '资格要求', '专用资格要求', '专用资格要求/业绩资质要求'),
+    'personnel': ('项目负责人要求', '项目经理要求', '人员要求', '主要人员要求'),
     'performance': ('供应商业绩要求', '投标人业绩要求', '业绩要求'),
     'location': ('建设地点', '实施地点', '项目地点', '服务地点', '交货地点'),
     'deadline': ('投标截止时间', '响应截止时间', '应答截止时间', '投标截止日期', '响应截止日期'),
@@ -471,7 +482,7 @@ _ALIASES = {
     'ceiling': ('最高限价', '最高投标限价', '控制价', '合计最高限价'),
     'budget': ('采购估算金额', '估算金额', '预算金额', '采购预算'),
     'pricing': ('报价方式', '计价方式'),
-    'request_id': ('采购申请标识', '采购申请号', '采购申请编号', '网省采购申请号', '网省采购申请行号', '需求编号'),
+    'request_id': ('采购申请标识', '采购申请号', '采购申请编号', '网省采购申请号', '网省采购申请号帐号', '网省采购申请行号', '需求编号'),
     'technical_id': ('技术规范书id', '技术规范书编号', '技术规范编码', '技术规范书编码'),
     'consortium': ('是否接受联合体应答', '是否接受联合体投标', '是否接受联合体', '联合体要求'),
 }
@@ -491,7 +502,10 @@ def _label_key(text: str) -> str | None:
 def _schema(row: dict[int, _Cell]) -> tuple[str, dict[str, int]] | None:
     mapping: dict[str, int] = {}
     labels = {_normal(cell.text) for cell in row.values()}
-    goods = bool({'网省采购申请号', '采购申请标识'} & labels) and bool({'物资名称', '物料编码', '物料名称'} & labels)
+    goods = bool({'网省采购申请号', '采购申请标识', '采购申请号'} & labels) and bool({'物资名称', '物料编码', '物料名称'} & labels)
+    item_list = {'网省采购申请号帐号', '物料编码', '包名称', '包号'} <= labels
+    if '包名称' in labels and '包号' in labels and ('资质要求' in labels or '销售业绩要求' in labels):
+        goods = False
     for col, cell in row.items():
         key = _label_key(cell.text)
         if key:
@@ -499,12 +513,14 @@ def _schema(row: dict[int, _Cell]) -> tuple[str, dict[str, int]] | None:
                 key = 'package'
             if key not in mapping or (goods and _normal(cell.text) in ('需求单位', '网省采购申请号')):
                 mapping[key] = col
+    if 'package' not in mapping and 'subpackage' in mapping and '分包编号' in labels and '子包号' not in labels and '子包编号' not in labels:
+        mapping['package'] = mapping.pop('subpackage')
     # 有的网省模板没有“项目名称”列，项目名写在“包名称”里（如国网四川“项目概况与资质业绩要求”）。
     if not goods and 'project_name' not in mapping and 'package_name' in mapping:
         mapping['project_name'] = mapping['package_name']
     required = {'section', 'package', 'project_name'}
     if required <= mapping.keys() and any(k in mapping for k in ('scope', 'qualifications', 'request_id', 'ceiling')):
-        return ('goods' if goods else 'demand'), mapping
+        return ('goods' if goods or item_list else 'demand'), mapping
     return None
 
 
@@ -541,6 +557,7 @@ class _Context:
     result: ParseResult = field(default_factory=ParseResult)
     budget: _Budget = field(default_factory=_Budget)
     candidates: list[_Candidate] = field(default_factory=list)
+    decode_deadline: float = field(default_factory=lambda: time.monotonic() + 90)
     warning_set: set[str] = field(default_factory=set)
 
     def warn(self, text: str) -> None:
@@ -631,6 +648,18 @@ def _table(grid: dict[int, dict[int, _Cell]], hidden: dict[int, bool], merge_lis
             header_row = rownum
             break
     if schema is None:
+        # Read known supplementary forms as text. They are not additional bid lots.
+        lines = [' | '.join(c.text.strip() for c in row.values() if c.text.strip()) for row in grid.values()]
+        heading = ' '.join(lines[:3])
+        if not grid or re.search(r'应答文件递交登记列表|发票代码|发票类型|文件制作要求|授标原则|专项及其他资格要求|最高限价（限行项目含税单价）|供货预留抽检裕度要求|仪器 \| 要求值', heading) or (
+                name == '查验结果说明' and '发票状态' in heading):
+            if not any(c.warning for row in grid.values() for c in row.values()):
+                text = '\n'.join(line for line in lines if line)
+                context.budget.text(len(text))
+                if text:
+                    parsed.text += f'\n[{name}]\n{text}'
+                summary.update(status='parsed', schema='supplement', rows=sum(bool(line) for line in lines))
+                return summary, []
         summary['error'] = '未识别工作表表头；未按固定列位置猜测'
         context.warn(f'{parsed.name} / {name}: {summary["error"]}')
         return summary, []
@@ -679,6 +708,14 @@ def _table(grid: dict[int, dict[int, _Cell]], hidden: dict[int, bool], merge_lis
             values['qualifications'] = '\n'.join(([own] if own and own != '/' else []) + extra_lines)
             context.budget.text(len(values['qualifications']))
         row_warnings: list[str] = []
+        # Cross-column footnotes and explicit placeholders are not bid lots. Retain the text.
+        identity = {values.get(k, '') for k in ('section', 'package', 'project_name', 'request_id')} - {''}
+        if len(identity) == 1 and (identity <= {'/', '无', '不适用', '-'} or
+                                  re.match(r'如需随机抽取基准价浮动系数', next(iter(identity)))):
+            note = ' '.join(dict.fromkeys(c.text for c in original.values() if c.text))
+            context.budget.text(len(note))
+            parsed.text += f'\n[{name} 行{rownum}] {note}'
+            continue
         if not any(values.get(k) for k in ('section', 'package', 'project_name', 'request_id')):
             summary['status'] = 'partial'
             context.warn(f'{parsed.name} / {name} / 行 {rownum}: 非空行无法识别为项目，未静默丢弃')
@@ -734,7 +771,11 @@ def _table(grid: dict[int, dict[int, _Cell]], hidden: dict[int, bool], merge_lis
         if scalar['ceiling'] not in ('', '/', '-', '无', '不适用') and scalar['ceiling_kind'] == 'unknown':
             row_warnings.append('最高限价单位不明确；未将金额与折扣率混为一谈')
         if row_warnings:
-            summary['status'] = 'partial'
+            if summary['status'] != 'partial' and values.get('section') and values.get('package') and not any(
+                    cell.warning for cell in original.values()) and all('采购申请标识缺失' in w or '限价单位不明确' in w for w in row_warnings):
+                summary['status'] = 'review'
+            else:
+                summary['status'] = 'partial'
             for warning in dict.fromkeys(row_warnings):
                 context.warn(f'{parsed.name} / {name} / 行 {rownum}: {warning}')
         project = ProjectRow(**scalar, evidence=[evidence], warnings=list(dict.fromkeys(row_warnings)))
@@ -796,6 +837,7 @@ def _xlsx(parts: dict[str, bytes], parsed: ParsedFile, context: _Context) -> lis
             context.warn(f'{parsed.name}: 未被工作簿引用的工作表 {part}，未解析')
             parsed.sheets.append({'name': part, 'status': 'unsupported', 'rows': 0, 'error': '工作表未被工作簿引用'})
     parsed.status = 'parsed' if all(s['status'] == 'parsed' for s in parsed.sheets) else 'partial'
+    parsed.review_only = all(s['status'] in ('parsed', 'review') for s in parsed.sheets)
     return rows
 
 
@@ -1074,7 +1116,9 @@ def _xls(data: bytes, parsed: ParsedFile, context: _Context) -> list[_Candidate]
             rows.extend(candidates)
             book.unload_sheet(sheet_index - 1)
         parsed.status = 'parsed' if parsed.sheets and all(s['status'] == 'parsed' for s in parsed.sheets) else 'partial'
+        parsed.review_only = bool(parsed.sheets) and all(s['status'] in ('parsed', 'review') for s in parsed.sheets)
         if active or external or log.text.strip():
+            parsed.review_only = False
             parsed.status = 'partial'
             if active:
                 context.warn(f'{parsed.name}: XLS 含 VBA/嵌入对象，未执行或解析')
@@ -1185,7 +1229,7 @@ def _ole10native(stream: bytes) -> tuple[str, bytes] | None:
         return None
     label = stream[6:end].decode('gb18030', 'replace')
     label = re.sub(r'[\x00-\x1f]', '', label.replace('\\', '/')).rsplit('/', 1)[-1][:120]
-    for signature in (b'PK\x03\x04', _OLE_SIGNATURE):
+    for signature in (b'PK\x03\x04', _OLE_SIGNATURE, b'%PDF-'):
         k = stream.find(signature, end)
         while k >= 4:
             size = struct.unpack_from('<I', stream, k - 4)[0]
@@ -1201,13 +1245,20 @@ def _ole_package(data: bytes, context: _Context) -> tuple[str, bytes] | None:
     package = document.get_named_stream('Package')
     if package:
         return ('嵌入表格.xlsx' if package.startswith(b'PK') else '嵌入表格.xls'), package
+    if document.get_named_stream('Workbook') or document.get_named_stream('Book'):
+        return '嵌入表格.xls', data
+    if document.get_named_stream('WordDocument'):
+        return '嵌入文档.doc', data
+    content = document.get_named_stream('CONTENTS')
+    if content and content.startswith(b'%PDF-'):
+        return '嵌入文档.pdf', content
     native = document.get_named_stream('\x01Ole10Native')
     return _ole10native(native) if native else None
 
 
 def _embedded_tables(parts: dict[str, bytes], parsed: ParsedFile, depth: int, context: _Context) -> set[str]:
     """Word 里“插入对象”嵌进来的表格（需求一览表常这样附在公告里）：直接是 .xlsx / .xls 的，或 OLE 包装的。
-    只取出文件内容，按附件同样的规则解析，不执行；不是表格的（.wps、图片）照旧报告为未解析。返回解析过的部件。"""
+    只取出文件内容，按附件同样的规则解析，不执行；未知格式照旧报告为未解析。返回解析过的部件。"""
     handled: set[str] = set()
     for name in sorted(parts):
         if not name.startswith('word/embeddings/'):
@@ -1229,7 +1280,9 @@ def _embedded_tables(parts: dict[str, bytes], parsed: ParsedFile, depth: int, co
             continue
         label, content = inner
         suffix = Path(label).suffix.lower()
-        if suffix not in _SPREADSHEET:
+        if suffix in ('.doc', '.wps') and not content.startswith(_OLE_SIGNATURE):
+            continue
+        if suffix not in (*_SPREADSHEET, '.doc', '.wps', '.pdf', '.docx', '.zip'):
             if suffix or not content.startswith(b'PK'):
                 continue
             label += '.xlsx'
@@ -1258,7 +1311,11 @@ def _docx(parts: dict[str, bytes], parsed: ParsedFile, context: _Context) -> lis
     if not has_text:
         context.warn(f'{parsed.name}: Word 没有可提取的普通文字；图片或嵌入内容未识别')
     context.warn(f'{parsed.name}: 仅本地提取 Word 普通正文/表格及页眉页脚文字；不渲染、不执行域、不做图片 OCR，不代表已核验完整资质')
-    return _docx_tables(root, parsed, context)
+    rows = _docx_tables(root, parsed, context)
+    if has_text and any(s['status'] != 'parsed' for s in parsed.sheets):
+        parsed.status = 'partial'
+        parsed.review_only = all(s['status'] in ('parsed', 'review') for s in parsed.sheets)
+    return rows
 
 
 def _office_warnings(parts: dict[str, bytes], parsed: ParsedFile, context: _Context, handled: set[str]) -> None:
@@ -1288,6 +1345,14 @@ def _visit(data: bytes, name: str, depth: int, context: _Context) -> None:
     try:
         if len(data) > MAX_FILE_BYTES:
             raise _Limit('单个文件大小超过 30 MiB 限制')
+        if (suffix in ('.doc', '.wps') and data.startswith(_OLE_SIGNATURE)) or re.match(rb'%PDF-\d\.\d', data):
+            parsed.kind = 'pdf' if data.startswith(b'%PDF') else 'doc'
+            parsed.text, scanned = document_text(data, parsed.kind == 'pdf', context.decode_deadline)
+            context.budget.text(len(parsed.text))
+            if scanned:
+                context.warn(f'{name}: 扫描件文字经 OCR 识别，数字和印章请核对原件')
+            parsed.status = 'parsed'
+            return
         if suffix == '.xls' or data.startswith((b'\x09\x08', _OLE_SIGNATURE)) and suffix != '.doc':
             parsed.kind = 'xls'
             context.candidates.extend(_xls(data, parsed, context))
@@ -1296,7 +1361,7 @@ def _visit(data: bytes, name: str, depth: int, context: _Context) -> None:
             if suffix in ('.zip', '.xlsx', '.docx'):
                 raise _Invalid('文件内容不是有效 ZIP / Office Open XML 文件')
             parsed.status = 'unsupported'
-            parsed.error = '不支持此文件类型；仅解析 ZIP、XLSX、XLS 和 DOCX'
+            parsed.error = '不支持此文件类型；仅解析 ZIP、表格、Word 和 PDF'
             context.warn(f'{name}: {parsed.error}')
             return
         archive = _Archive(data, context.budget)
@@ -1317,6 +1382,18 @@ def _visit(data: bytes, name: str, depth: int, context: _Context) -> None:
                 context.candidates.extend(_docx(parts, parsed, context))
                 handled = _embedded_tables(parts, parsed, depth, context)
             _office_warnings(parts, parsed, context, handled)
+        elif 'visio/pages/pages.xml' in names:
+            parsed.kind = 'vsdx'
+            parts = {m.name: archive.read(m) for m in archive.members}
+            labels = [''.join(t.itertext()).strip() for path, data in parts.items()
+                      if re.fullmatch(r'visio/pages/page\d+\.xml', path) for t in _xml(data).iter() if _tag(t) == 'Text']
+            parsed.text = ' '.join(t for t in labels if t)
+            context.budget.text(len(parsed.text))
+            if not parsed.text:
+                raise _Invalid('流程图没有可读取的文字')
+            parsed.status = 'parsed'
+            context.warn(f'{name}: 已读取流程图文字，流程关系请查看原图')
+            _office_warnings(parts, parsed, context, set())
         elif suffix in ('.xlsx', '.docx'):
             raise _Invalid('Office 包缺少主文档')
         else:
@@ -1342,9 +1419,16 @@ def _visit(data: bytes, name: str, depth: int, context: _Context) -> None:
                         raise
                     continue
                 if not member.name.endswith('/'):
+                    # Office owner files accompany the real document and contain no worksheet.
+                    path = Path(member.name)
+                    if (path.name.startswith('~$') and path.suffix.lower() in ('.xlsx', '.xls', '.docx', '.doc')
+                            and len(child_data) <= 256 and path.with_name(path.name[2:]).as_posix() in names):
+                        context.warn(f'{child_name}: Office 临时锁文件，已读取同名正式文件')
+                        continue
                     _visit(child_data, child_name, depth + 1, context)
             children = context.result.files[before:]
             parsed.status = 'parsed' if children and all(f.status == 'parsed' for f in children) else 'partial'
+            parsed.review_only = bool(children) and all(f.status == 'parsed' or f.review_only for f in children)
     except (zipfile.BadZipFile, zlib.error, ET.ParseError, UnicodeError, ValueError, KeyError, IndexError,
             struct.error, OverflowError, NotImplementedError) as exc:
         parsed.status = 'error'
@@ -1354,15 +1438,22 @@ def _visit(data: bytes, name: str, depth: int, context: _Context) -> None:
             raise
 
 
-def _join_key(row: ProjectRow) -> tuple[str, str, str] | None:
-    if not row.section or not row.package or not row.request_id:
-        return None
+def _lot_key(row: ProjectRow) -> tuple[str, str]:
     package = _normal(row.package)
     match = re.fullmatch(r'(?:包)?(\d+)(?:包)?', package)
+    if not match:
+        # A goods list often appends the name to 包1. Still require the same section and request ID.
+        match = re.match(r'包(\d+)(?=[\u3400-\u9fff]|-\d{2}年)', package)
     if match:
         package = str(int(match[1]))
+    return _normal(row.section), package
+
+
+def _join_key(row: ProjectRow) -> tuple[str, str, str] | None:
+    if not row.section or not row.package or row.request_id in ('', '/', '无', '详见货物清单'):
+        return None
     # Request IDs retain leading zeroes; names and row numbers are never keys.
-    return _normal(row.section), package, _normal(row.request_id)
+    return (*_lot_key(row), _normal(row.request_id))
 
 
 def _combine(context: _Context) -> None:
@@ -1370,8 +1461,11 @@ def _combine(context: _Context) -> None:
     rows: list[ProjectRow] = []
     demand = [c for c in context.candidates if c.view == 'demand']
     goods = [c for c in context.candidates if c.view == 'goods']
+    lots: dict[tuple[str, str], list[ProjectRow]] = {}
     for candidate in demand:
         row = candidate.row
+        if row.section and row.package:
+            lots.setdefault(_lot_key(row), []).append(row)
         rows.append(row)
         key = _join_key(row)
         if key:
@@ -1381,6 +1475,10 @@ def _combine(context: _Context) -> None:
         row = candidate.row
         key = _join_key(row)
         matches = canonical.get(key, []) if key else []
+        # Only use a package-level link when the single demand explicitly refers to its goods list.
+        lot = lots.get(_lot_key(row), [])
+        if not matches and len(lot) == 1 and lot[0].request_id == '详见货物清单':
+            matches = lot
         if len(matches) == 1:
             # Canonical demand fields are never overwritten by a different view.
             matches[0].evidence.extend(row.evidence)
@@ -1440,6 +1538,8 @@ def parse_file(path: Path | str, filename: str | None = None) -> ParseResult:
         _visit(data, name, 0, context)
     except _Limit:
         pass
+    # Freeze coverage before reconciling views. An ambiguous association is not an unread file.
+    covered = all(f.status == 'parsed' or (f.status == 'partial' and f.review_only) for f in context.result.files)
     _combine(context)
     # An archive can become partial during cross-file reconciliation.
     for parsed in reversed(context.result.files):
@@ -1447,4 +1547,5 @@ def parse_file(path: Path | str, filename: str | None = None) -> ParseResult:
             if any(f.name.startswith(parsed.name + '!/') and f.status != 'parsed' for f in context.result.files):
                 parsed.status = 'partial'
     context.result.complete = bool(context.result.files) and all(f.status == 'parsed' for f in context.result.files)
+    context.result.review_only = covered and not context.result.complete and bool(context.result.rows)
     return context.result

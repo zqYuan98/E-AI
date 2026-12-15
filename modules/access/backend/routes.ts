@@ -12,6 +12,7 @@ import { DingtalkRefused, dingtalkLogin, dingtalkUser } from "./dingtalk.ts";
 import { AccessError, SESSION_SECONDS, accessPrincipal, assignRole, changeMember, changeOwnPassword, createMember, listMembers, loginDingtalk, loginMember, logoutMember, memberPrincipal } from "./members.ts";
 import { savedKeys, savedList, setBookmark } from "./bookmarks.ts";
 import { PasswordBusy } from "./password.ts";
+import { changeMonitor, monitorAuthorized, monitorCreated, monitorStatus } from "./monitor.ts";
 
 const secure = () => config.siteUrl.startsWith("https://");
 function body(req: FastifyRequest): Record<string, unknown> {
@@ -103,8 +104,18 @@ export function registerAccess(app: FastifyInstance): void {
     return { redirect: "/login" };
   }));
 
+  app.get("/api/internal/monitor/status", (req, reply) => respond(req, reply, async () => {
+    if (!await monitorAuthorized(req.headers.authorization)) throw new AccessError(401, "unauthorized", "Monitoring credential required.");
+    return monitorStatus();
+  }));
+  app.post("/api/admin/monitor", { bodyLimit: 512 }, adminHandler((req, reply, admin) => respond(req, reply, async () => {
+    const b = body(req);
+    if (b.action === "create") return changeMonitor(true, null, `admin:${admin.userId}`);
+    if (b.action === "revoke" && typeof b.created === "string") return changeMonitor(false, b.created, `admin:${admin.userId}`);
+    throw new AccessError(400, "invalid_request", "请选择生成或撤销凭证。");
+  })));
   const path = "/api/admin/access/members";
-  app.get(path, adminHandler((req, reply) => respond(req, reply, async () => ({ rows: await listMembers() }))));
+  app.get(path, adminHandler((req, reply) => respond(req, reply, async () => ({ rows: await listMembers(), monitor: await monitorCreated() }))));
   app.post(path, { bodyLimit: 8 * 1024 }, adminHandler((req, reply, admin) => respond(req, reply, async () => {
     const b = body(req);
     if (typeof b.username !== "string" || typeof b.password !== "string" || (b.name !== undefined && typeof b.name !== "string")) {

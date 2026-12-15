@@ -150,7 +150,7 @@ export default function OpportunitiesAdmin() {
                   </div>
                 ),
               },
-              { key: "s", label: "状态", render: (n) => <Badge tone={STATUS[n.status]?.tone ?? "muted"}>{STATUS[n.status]?.label ?? n.status}</Badge> },
+              { key: "s", label: "状态", render: (n) => n.status === "parsed" && n.needsReview ? <Badge tone="warn">已解析 · 需核对</Badge> : <Badge tone={STATUS[n.status]?.tone ?? "muted"}>{STATUS[n.status]?.label ?? n.status}</Badge> },
               { key: "i", label: "项目", align: "right", render: (n) => n.itemCount },
               { key: "r", label: "相关 / 待确认", align: "right", render: (n) => `${n.relevant} / ${n.maybe}` },
               { key: "p", label: "推送", render: pushState },

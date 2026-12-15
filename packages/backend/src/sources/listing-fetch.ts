@@ -1,7 +1,7 @@
 // Free listing reads: one retry for transient transport/upstream failures within the original deadline,
 // plus shared HTTP conditional validation (ETag / Last-Modified -> 304 Not Modified).
 import { setTimeout } from "node:timers/promises";
-import { guardedFetch, type GuardedFetchOptions, type GuardedResponse } from "../lib/http-fetch.ts";
+import { decodeBody, guardedFetch, type GuardedFetchOptions, type GuardedResponse } from "../lib/http-fetch.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import type { Candidate, SourceRow } from "./types.ts";
 
@@ -43,6 +43,10 @@ export async function fetchListing(input: string, opts: GuardedFetchOptions = {}
   }
 }
 
+// Only supplied in-process by a trusted listing reader. Never accepted from a source's configuration.
+export interface ListingSnapshot { url: string; body: Buffer }
+export interface ListingOptions { force?: boolean; snapshot?: ListingSnapshot }
+
 export interface ListingValidator {
   configHash: string;
   responseUrl: string;
@@ -60,11 +64,21 @@ export async function fetchConditionalListing(
   url: string,
   source: SourceRow,
   plainHeaders: Record<string, string>,
-  opts: GuardedFetchOptions & { force?: boolean; cursorKey?: "rss" | "listing" } = {},
+  opts: GuardedFetchOptions & ListingOptions & { cursorKey?: "rss" | "listing" } = {},
 ): Promise<{ res: GuardedResponse; validator: ListingValidator; notModified: boolean }> {
-  const { force = false, cursorKey = source.kind === "rss" ? "rss" : "listing", ...fetchOpts } = opts;
+  const { snapshot, force = false, cursorKey = source.kind === "rss" ? "rss" : "listing", ...fetchOpts } = opts;
   // Config changes can alter parsing or filtering even when the upstream bytes did not change.
   const configHash = sha256(stableJson(source.config));
+  if (snapshot) {
+    if (snapshot.url !== url || !snapshot.body.length || snapshot.body.length > 3_000_000) throw new Error("invalid listing snapshot");
+    const body = snapshot.body;
+    const contentType = source.kind === "rss" ? "application/xml" : "text/html";
+    return {
+      res: { url, status: 200, body, truncated: false, headers: new Headers({ "content-type": contentType }), text: () => decodeBody(body, null) },
+      validator: { configHash, responseUrl: url, etag: null, lastModified: null },
+      notModified: false,
+    };
+  }
   const stored = (source.cursor?.[cursorKey] ?? source.cursor?.rss ?? source.cursor?.listing) as ListingValidator | undefined;
   const previous = !force && stored?.configHash === configHash ? stored : null;
   const headers: Record<string, string> = { ...plainHeaders };

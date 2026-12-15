@@ -3,7 +3,7 @@ import * as cheerio from "cheerio";
 import { marked } from "marked";
 import { guardedFetch, languageHeaders, requireOk } from "../lib/http-fetch.ts";
 import { contentDocument, UnavailablePageError } from "../lib/page-content.ts";
-import { fetchConditionalListing, fetchListing, type ListingRead, type ListingValidator } from "./listing-fetch.ts";
+import { fetchConditionalListing, fetchListing, type ListingRead, type ListingOptions, type ListingValidator } from "./listing-fetch.ts";
 import { identityKeyForUrl, normalizeUrl } from "../lib/url.ts";
 import { collapseWhitespace, stripTags } from "../lib/text.ts";
 import { isSignInRedirect, isSignInUrl, pagePublicationDate, pageRules, readableDocument, type ExtractedBody } from "../content/readable.ts";
@@ -75,7 +75,7 @@ function absolute(href: string | undefined, base: string): string | null {
   }
 }
 
-async function fetchListingText(source: SourceRow, opts: { force?: boolean } = {}): Promise<{ text: string; document?: ReturnType<typeof contentDocument>; viaJina: boolean; base: string; validator: ListingValidator | null; notModified: boolean }> {
+async function fetchListingText(source: SourceRow, opts: ListingOptions = {}): Promise<{ text: string; document?: ReturnType<typeof contentDocument>; viaJina: boolean; base: string; validator: ListingValidator | null; notModified: boolean }> {
   const url = String(source.config.url ?? "");
   if (!url) throw new FetchError("url missing");
   if (url.startsWith(JINA_PREFIX)) {
@@ -96,7 +96,7 @@ async function fetchListingText(source: SourceRow, opts: { force?: boolean } = {
   // The MiMo homepage's validators only cover the shell. Its blog list lives in a separate script.
   const { res, validator, notModified } = source.config.adapter === "mimo_home"
     ? { res: await fetchListing(url, { headers: plain, timeoutMs: 25_000 }), validator: null, notModified: false }
-    : await fetchConditionalListing(url, source, plain, { force: opts.force, cursorKey: "listing", timeoutMs: 25_000 });
+    : await fetchConditionalListing(url, source, plain, { ...opts, cursorKey: "listing", timeoutMs: 25_000 });
   if (notModified) return { text: "", viaJina: false, base: source.config.baseUrl ?? res.url, validator, notModified: true };
   requireOk(res);
   const text = res.text();
@@ -366,7 +366,7 @@ async function fromMimoHome(html: string, base: string, source: SourceRow): Prom
   throw new FetchError("mimo_home: no Blog list in the homepage's chunks");
 }
 
-export async function readWebList(source: SourceRow, opts: { force?: boolean } = {}): Promise<ListingRead> {
+export async function readWebList(source: SourceRow, opts: ListingOptions = {}): Promise<ListingRead> {
   const { text, document, viaJina, base, validator, notModified } = await fetchListingText(source, opts);
   if (notModified) return { candidates: [], validator, notModified: true };
   const mode = source.config.adapter === "mimo_home" ? "mimo_home" : source.config.parseMode ?? (viaJina ? "markdown" : "html");

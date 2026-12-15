@@ -1145,10 +1145,7 @@
           "initialBackfillLimit": 10
         },
         "url": "https://power.in-en.com/news/",
-        "detail": {
-          "publishedAtSelector": "p.source b",
-          "maxFetches": 30
-        }
+        "publishedAtSelector": ".prompt i"
       },
       "tier": "T2",
       "participation_mode": "editorial",
@@ -3250,10 +3247,7 @@
         "allowUrlPrefixes": [
           "https://power.in-en.com/html/"
         ],
-        "detail": {
-          "publishedAtSelector": "p.source b",
-          "maxFetches": 30
-        },
+        "publishedAtSelector": ".prompt i",
         "_aihot": {
           "initialBackfillLimit": 20
         }
@@ -3282,10 +3276,7 @@
         "allowUrlPrefixes": [
           "https://power.in-en.com/html/"
         ],
-        "detail": {
-          "publishedAtSelector": "p.source b",
-          "maxFetches": 30
-        },
+        "publishedAtSelector": ".prompt i",
         "_aihot": {
           "initialBackfillLimit": 20
         }

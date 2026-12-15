@@ -76,6 +76,40 @@ async function memberSession(username: string, secret = password) {
 }
 const sessionStatus = async (cookie: string) => (await app.inject({ url: "/api/access/session", headers: { cookie } })).statusCode;
 
+test("monitor credential is issued only to admins, reads aggregates only, and revokes immediately", async () => {
+  const url = "/api/internal/monitor/status";
+  const manage = "/api/admin/monitor";
+  const create = { method: "POST" as const, url: manage, payload: { action: "create" } };
+  const m = await memberSession((await newMember()).username);
+  assert.equal((await app.inject({ ...create, headers: { cookie: m.cookie, origin: config.siteUrl, "x-csrf-token": m.principal.csrf } })).statusCode, 403);
+  assert.equal((await app.inject({ ...create, headers: { cookie: adminCookie } })).statusCode, 403);
+  const issued = await app.inject({ ...create, headers: adminHeaders() });
+  assert.equal(issued.statusCode, 200);
+  privateResponse(issued);
+  const { token, created } = issued.json();
+  assert.equal((await app.inject({ ...create, headers: adminHeaders() })).statusCode, 409);
+  const headers = { authorization: "Bearer " + token };
+  assert.equal((await app.inject({ url, headers: adminHeaders() })).statusCode, 401);
+  assert.equal((await app.inject({ url, headers: { authorization: "Bearer " + "a".repeat(43) } })).statusCode, 401);
+  for (const other of [path, "/api/access/session", "/api/admin/me", "/api/internal/monitor/status/extra"]) {
+    assert.equal((await app.inject({ url: other, headers })).statusCode, 401);
+  }
+  assert.equal((await app.inject({ ...create, headers })).statusCode, 401);
+  const result = await app.inject({ url, headers });
+  assert.equal(result.statusCode, 200, result.body);
+  privateResponse(result);
+  assert.equal(result.json().database, true);
+  assert.equal(typeof result.json().partial24h, "number");
+  assert.equal(Object.values(result.json()).some(v => v && typeof v === "object"), false);
+  const feed = await app.inject({ url: path, headers: adminHeaders() });
+  const audit = await sql`SELECT before, after FROM audit_log WHERE subject = 'access:monitor'`;
+  for (const secret of [token, sha256(token)]) assert.ok(!(feed.body + JSON.stringify(audit) + result.body).includes(secret));
+  const revoke = (stamp: string) => app.inject({ ...create, headers: adminHeaders(), payload: { action: "revoke", created: stamp } });
+  assert.equal((await revoke("stale")).statusCode, 409);
+  assert.equal((await revoke(created)).statusCode, 200);
+  assert.equal((await app.inject({ url, headers })).statusCode, 401);
+});
+
 test("real admins create canonical members; credentials never appear in listing, responses or audit", async () => {
   const member = await newMember();
   const duplicate = await app.inject({ method: "POST", url: path, headers: adminHeaders(), payload: { username: member.username.toUpperCase(), password } });

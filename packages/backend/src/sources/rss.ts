@@ -3,7 +3,7 @@ import { readPublicationDate } from "./dates.ts";
 import { XMLParser } from "fast-xml-parser";
 import * as cheerio from "cheerio";
 import { languageHeaders, requireOk } from "../lib/http-fetch.ts";
-import { fetchConditionalListing, type ListingValidator } from "./listing-fetch.ts";
+import { fetchConditionalListing, type ListingOptions, type ListingValidator } from "./listing-fetch.ts";
 import { collapseWhitespace, escapeXml, stripTags } from "../lib/text.ts";
 import { sanitizeBody } from "../content/sanitize.ts";
 import { identityKeyFor } from "../content/materials.ts";
@@ -176,11 +176,11 @@ export interface RssRead {
   notModified: boolean;
 }
 
-export async function fetchRss(source: SourceRow, opts: { force?: boolean } = {}): Promise<RssRead> {
+export async function fetchRss(source: SourceRow, opts: ListingOptions = {}): Promise<RssRead> {
   const url = String(source.config.feedUrl ?? "");
   if (!url) throw new FetchError("feedUrl missing");
   const plain = { accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.8", ...languageHeaders(source.config.acceptLanguage) };
-  const { res, validator, notModified } = await fetchConditionalListing(url, source, plain, { force: opts.force, cursorKey: "rss", timeoutMs: 25_000 });
+  const { res, validator, notModified } = await fetchConditionalListing(url, source, plain, { ...opts, cursorKey: "rss", timeoutMs: 25_000 });
   if (notModified) {
     return { candidates: [], validator, notModified: true };
   }
