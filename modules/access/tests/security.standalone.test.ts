@@ -57,7 +57,7 @@ test("successful sign-ins give their attempt back, so a shared office address is
 
 test("module paths and redirects follow the shared access contract", () => {
   assert.deepEqual(siteAccess([access]), { loginPath: "/login", sessionPath: "/api/access/session" });
-  assert.deepEqual(access.adminPages, [{ path: "admin/access", file: "web/admin.tsx" }]);
+  assert.deepEqual(access.adminPages?.map(page => page.path).sort(), ["admin/access", "admin/briefings"]);
   assert.equal(safeReturnPath("/policy?q=test", access.access!), "/policy?q=test");
   for (const target of ["//evil.invalid", "/" + String.fromCharCode(92) + "evil.invalid", "/api/v1/items", "/policy.data", "/LOGIN/", "/\t/evil.invalid"]) {
     assert.equal(safeReturnPath(target, access.access!), "/");

@@ -32,3 +32,5 @@ export function tenderModule(projects?: Projects): ServerModule {
 }
 
 export const tender = tenderModule();
+
+export { provinces, singleProvince } from "./backend/extract.ts";

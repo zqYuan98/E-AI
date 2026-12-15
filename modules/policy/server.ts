@@ -59,3 +59,5 @@ export const policy: ServerModule = {
     app.post("/api/admin/policy/docs/:id/reextract", adminHandler(async (req, _reply, admin) => reextractDoc(idOf(req), String(bodyOf(req).reason ?? ""), actorOf(admin))));
   },
 };
+
+export { policyUpdates } from "./backend/read.ts";

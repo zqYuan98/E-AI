@@ -1,7 +1,22 @@
 // 标讯要素抽取：用各平台真实公告的写法（节选，去掉了联系人姓名和电话）核对每一项，也核对那些容易认错的地方。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { extractTender, stageOf, type Moment } from "../backend/extract.ts";
+import { extractTender, singleProvince, stageOf, type Moment } from "../backend/extract.ts";
+
+test("片区分发只接受明确的单省地点，保留市级线索", () => {
+  assert.equal(singleProvince("安徽省合肥市"), "安徽");
+  assert.equal(singleProvince("采购方指定地点 安徽省"), "安徽");
+  assert.equal(singleProvince("合肥市 陕西省"), null);
+  assert.equal(singleProvince("海南州共和县 青海省"), "青海");
+  assert.equal(singleProvince("海南藏族自治州共和县"), "青海");
+  assert.equal(singleProvince("国网青海省电力公司海南供电公司"), "青海");
+  assert.equal(singleProvince("海南省海口市"), "海南");
+  assert.equal(singleProvince("确保定期开展安全检查"), null);
+  assert.equal(singleProvince("河北保定市"), "河北");
+  assert.equal(singleProvince("西安市"), "陕西");
+  assert.equal(singleProvince("酒泉供电公司"), "甘肃");
+  for (const text of ["全国", "各省", "安徽、甘肃", "跨省线路安徽段", "皖", "未填写"]) assert.equal(singleProvince(text), null);
+});
 
 const PUBLISHED = new Date("2026-11-20T02:00:00Z");
 /** 北京时间的“年-月-日 时:分”。 */

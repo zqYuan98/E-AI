@@ -4,7 +4,7 @@ import { Form, useLoaderData, type LoaderFunctionArgs } from "react-router";
 import { Link } from "@aihot/web/lib/link";
 import { addDays, beijingTime } from "@aihot/contracts/time";
 import { adminGet } from "@aihot/web/lib/admin.server";
-import { AdminPage, Badge, Card, DataTable, FilterChips, Stat, Time, type Column } from "@aihot/web/features/admin/ui";
+import { AdminPage, Badge, ButtonLink, Card, DataTable, FilterChips, Stat, Time, type Column } from "@aihot/web/features/admin/ui";
 import { buttonClass } from "@aihot/web/components/ui/Controls";
 import { RAW_DAYS, type UsageActivity, type UsageDay, type UsageEntry, type UsageMember, type UsagePage, type UsageReport } from "../types.ts";
 
@@ -110,7 +110,7 @@ export default function UsageAdmin() {
     <AdminPage
       title="访问统计"
       subtitle={`成员每打开一个页面记一次，不记管理员自己的访问，也不记搜索词和 IP。个人访问明细保留 ${report.retentionDays} 天，更早的只剩每天的总量。`}
-      actions={<a className={buttonClass("secondary")} href={`/api/admin/usage/export?from=${exportFrom}&to=${today}`} download>导出明细（近 {Math.min(range, RAW_DAYS)} 天）</a>}
+      actions={<><ButtonLink to="/admin/briefings">推送效果</ButtonLink><a className={buttonClass("secondary")} href={`/api/admin/usage/export?from=${exportFrom}&to=${today}`} download>导出明细（近 {Math.min(range, RAW_DAYS)} 天）</a></>}
     >
       <div className="space-y-5">
         <FilterChips param="range" options={RANGE_OPTIONS} />

@@ -82,3 +82,11 @@ export async function bookmarks(keys: string[]): Promise<BookmarkTarget[]> {
     key: "policy:" + d.id, title: d.name, source: d.issuers.join("、"), summary: d.summary, href: "/policy/" + d.id,
   }));
 }
+
+export async function policyUpdates(since: Date) {
+  const rows = await sql<{ id: string; name: string; primary_article_id: string; created_at: Date; issuers: string[] }[]>`
+    SELECT d.id::text, d.name, d.primary_article_id, d.created_at, d.issuers FROM policy_docs d JOIN articles a ON a.id = d.primary_article_id
+    WHERE d.created_at >= ${since} AND ${visible}`;
+  return rows.map(d => ({ key: "policy:" + d.id, cluster: "item:" + d.primary_article_id, kind: "policy" as const,
+    title: d.name, location: d.name + " " + d.issuers.join(" "), at: d.created_at }));
+}

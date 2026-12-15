@@ -127,3 +127,5 @@ export const opportunities: ServerModule = {
     }));
   },
 };
+
+export { regionalDirectory, regionalProjects, sendRegional, previousSheets } from "./backend/regional.ts";

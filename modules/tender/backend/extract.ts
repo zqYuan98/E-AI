@@ -410,3 +410,15 @@ export function extractTender(input: TenderInput): TenderFacts {
     region: regionOf(text, title, purchaser, input.sourceName),
   };
 }
+
+export const provinces = REGIONS.map(([province]) => province);
+
+/** 区域推送比列表筛选更保守。地点缺失、跨省或仅有单字简称时不发。 */
+export function singleProvince(location: string): string | null {
+  if (!location || /全国|各省|跨省|多省|不限地区/.test(location)) return null;
+  // 海南州在青海。新闻标题里的“确保定期”也不是河北保定。
+  let place = location.replace(/海南(?:州|藏族(?:自治州)?)/g, "青海").replace(/确保定/g, "确保 定");
+  if (place.includes("青海")) place = place.replace(/海南供电公司/g, "青海供电公司");
+  const found = REGIONS.filter(([, words]) => words.some(w => !SHORT.has(w) && place.includes(w)));
+  return found.length === 1 ? found[0]![0] : null;
+}

@@ -13,7 +13,7 @@ const Visit = z.object({
 export function parseVisit(raw: unknown): { path: string; title: string } | null {
   const parsed = Visit.safeParse(raw);
   if (!parsed.success) return null;
-  return { path: parsed.data.path, title: (parsed.data.title ?? "").replace(/\p{Cc}/gu, " ").trim().slice(0, 120) };
+  return { path: /^\/briefs\//i.test(parsed.data.path) ? "/briefs" : parsed.data.path, title: (parsed.data.title ?? "").replace(/\p{Cc}/gu, " ").trim().slice(0, 120) };
 }
 
 export function deviceOf(userAgent: string | undefined): "mobile" | "desktop" {

@@ -1,5 +1,6 @@
 import { L, useT } from "@aihot/web/lib/i18n";
-import { useHiddenPaths } from "@aihot/web/lib/access";
+import { Link } from "@aihot/web/lib/link";
+import { useHiddenPaths, usePrincipal } from "@aihot/web/lib/access";
 import { PillTabs } from "@aihot/web/components/ui/Tabs";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 
@@ -10,6 +11,7 @@ const views = [
 
 export function BusinessHeader({ path, q }: { path: string; q: string | null }) {
   const t = useT();
+  const member = usePrincipal()?.kind === "member";
   const hidden = useHiddenPaths();
   const items = views.filter(v => !hidden.includes(v.key) || v.key === path)
     .map(v => ({ ...v, label: t(v.label), to: v.key + (q ? "?q=" + encodeURIComponent(q) : "") }));
@@ -18,7 +20,10 @@ export function BusinessHeader({ path, q }: { path: string; q: string | null }) 
     <>
       <PhoneBar title={title} />
       <header className="space-y-3 pb-2 pt-3 lg:pt-1">
-        <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{title}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{title}</h1>
+          {member && <Link to="/subscriptions" className="press text-ui-label font-medium text-accent">{t("钉钉订阅", "DingTalk alerts")}</Link>}
+        </div>
         {items.length > 1 && <PillTabs layoutId="business" label={t("商机视图", "Opportunity views")} items={items} active={path} />}
         <p className="text-ui-label leading-relaxed text-ink-3">
           {path === "/opportunities"

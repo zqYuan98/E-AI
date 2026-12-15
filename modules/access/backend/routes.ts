@@ -20,7 +20,7 @@ function body(req: FastifyRequest): Record<string, unknown> {
   return req.body as Record<string, unknown>;
 }
 
-async function respond(req: FastifyRequest, reply: FastifyReply, action: () => Promise<unknown>) {
+export async function respond(req: FastifyRequest, reply: FastifyReply, action: () => Promise<unknown>) {
   try {
     return await action();
   } catch (error) {

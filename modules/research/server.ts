@@ -38,3 +38,5 @@ export const research: ServerModule = {
     app.post("/api/admin/research/:id/delete", adminHandler(async (req, _reply, admin) => deleteReport(idOf(req), String(bodyOf(req).reason ?? ""), actorOf(admin))));
   },
 };
+
+export { researchUpdates } from "./backend/store.ts";

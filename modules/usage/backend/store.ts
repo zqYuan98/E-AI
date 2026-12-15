@@ -41,6 +41,7 @@ export async function usageReport(q: { range?: number; day?: string; member?: nu
           WHEN 'free-tokens' THEN '模型工具' WHEN 'claims' THEN '模型工具'
           WHEN 'opportunities' THEN '匹配项目' WHEN 'procurement' THEN '市场公告'
           WHEN 'policy' THEN '政策文件库' WHEN 'policy-news' THEN '政策动态' WHEN 'research' THEN '研报库'
+          WHEN 'subscriptions' THEN '钉钉订阅' WHEN 'briefs' THEN '钉钉简报'
           WHEN 'starred' THEN '收藏' WHEN 'search' THEN '搜索'
         END AS name
         FROM usage_visits WHERE day BETWEEN ${addDays(today, 1 - Math.min(range, RAW_DAYS))} AND ${today}

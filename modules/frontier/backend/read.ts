@@ -113,3 +113,12 @@ export async function bookmarks(keys: string[]): Promise<BookmarkTarget[]> {
   }
   return targets;
 }
+
+export async function frontierUpdates(since: Date) {
+  const rows = await sql<{ item: News; discovered_at: Date }[]>`
+    SELECT item, discovered_at FROM frontier_news WHERE discovered_at >= ${since} AND ${ready()} AND ${visible()}
+    AND concat_ws(' ', item->>'title', item->>'summary') ~ '电力|电网|储能|新能源|电价|变电站|配电|风电|光伏|虚拟电厂'
+    ORDER BY discovered_at DESC, id`;
+  return rows.map(({ item, discovered_at }) => ({ key: "ai:" + item.id, cluster: "ai:" + item.id, kind: "ai" as const,
+    title: item.title, location: item.title, at: discovered_at }));
+}

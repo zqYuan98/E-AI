@@ -4,7 +4,7 @@ import { availableItems } from "@aihot/backend/publication/availability";
 import type { AccessPrincipal, BookmarkTarget, MemberBookmark } from "@aihot/contracts/access";
 import { AccessError } from "./members.ts";
 
-async function resolve(keys: string[]) {
+export async function resolve(keys: string[]) {
   const targets = new Map<string, BookmarkTarget>();
   const articleIds = keys.filter(k => k.startsWith("item:")).map(k => k.slice(5));
   for (let i = 0; i < articleIds.length; i += 500) {

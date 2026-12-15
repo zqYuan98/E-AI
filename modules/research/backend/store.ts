@@ -121,3 +121,10 @@ export function readerLists(now = new Date()) {
   return { "/research": sql`SELECT 1 FROM research_reports WHERE NOT hidden
     UNION ALL SELECT 1 FROM publications p WHERE p.category = 'research' AND ${browsedCondition(now)} LIMIT 1` };
 }
+
+export async function researchUpdates(since: Date) {
+  const rows = await sql<{ id: string; title: string; topics: string[]; created_at: Date }[]>`
+    SELECT id::text, title, topics, created_at FROM research_reports WHERE created_at >= ${since} AND NOT hidden`;
+  return rows.map(r => ({ key: "research:" + r.id, cluster: "research:" + r.id, kind: "research" as const,
+    title: r.title, location: r.title, tags: r.topics, at: r.created_at }));
+}

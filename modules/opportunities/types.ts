@@ -210,6 +210,7 @@ export interface PushMention { name: string; mobile: string; lines: string[] }
 
 /** 后台提交的推送群。修改时 webhook、secret 留空表示不改。 */
 export interface PushGroupInput {
+  regional?: boolean;
   name: string;
   webhook: string;
   secret: string;

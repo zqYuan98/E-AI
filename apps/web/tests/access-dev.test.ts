@@ -11,6 +11,8 @@ const api = createServer((req, res) => {
   if (req.url === "/api/auth/options") return res.end(JSON.stringify({ password: true, feishu: false }));
   if (req.headers.cookie?.includes("aihot_member=dev-fixture")) {
     if (req.url === "/api/access/session") return res.end(JSON.stringify({ id: "member:1", kind: "member", name: "开发测试成员", csrf: "fixture" }));
+    if (req.url === "/api/access/navigation") return res.end("[]");
+    if (req.url === "/api/access/bookmarks?keys=1") return res.end(JSON.stringify({ owner: "member:1", keys: [] }));
     if (req.url === "/api/site/meta") return res.end(JSON.stringify({ changelogVersion: null }));
     if (req.url?.startsWith("/api/site/timeline")) return res.end(JSON.stringify({ cards: [], filters: { category: null, channel: "all", tag: null }, dayCounts: {}, nextCursor: null, hot: null }));
   }

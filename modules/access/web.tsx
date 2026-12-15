@@ -30,6 +30,7 @@ function Account({ place }: { place: AccountPlace }) {
   const actions = (
     <>
       {/* The admin is another sign-in: a new document there checks the admin's session from the start. */}
+      {member && <Link to="/subscriptions" className="font-medium text-accent hover:underline">钉钉订阅</Link>}
       {desk && <Link to="/workspace" className={prominent}>{desk}</Link>}
       {(!member || principal.adminSession) && <Link to="/admin" reloadDocument className={prominent}>进入后台</Link>}
       {member && <Link to="/account" className="hover:text-ink">修改密码</Link>}
@@ -65,5 +66,5 @@ function Account({ place }: { place: AccountPlace }) {
 export const accessWeb = defineWebModule({
   name: "access",
   account: Account,
-  admin: { groups: [{ group: "访问控制", items: [{ to: "/admin/access", label: "成员管理" }] }] },
+  admin: { groups: [{ group: "访问控制", items: [{ to: "/admin/access", label: "成员管理" }, { to: "/admin/briefings", label: "片区与订阅" }] }] },
 });

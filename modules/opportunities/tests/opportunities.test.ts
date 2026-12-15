@@ -203,6 +203,8 @@ before(async () => {
     payload: { name: "商务部投标群", webhook: ROBOT(MAIN_TOKEN), secret: "SEC-test-secret", reason: "测试" } });
   assert.equal(created.statusCode, 200, created.body);
   const [g] = await sql<{ id: number }[]>`SELECT id FROM opp_push_groups WHERE name = '商务部投标群'`;
+  // Make the existing group's start explicit, independent of sub-second test timing or a wall-clock correction.
+  await sql`UPDATE opp_push_groups SET enabled_at = now() - interval '1 day' WHERE id=${g!.id}`;
   main = `g${g!.id}`;
 });
 beforeEach(() => { modelDown = false; dingtalk = "ok"; });
@@ -265,9 +267,9 @@ test("the first round is stored and screened but never pushed; later notices go 
   await discoverCycle();
   await processCycle();
   assert.equal(fetched.filter((u) => u === URL_OF("1002")).length, 1, "an attachment is fetched once");
-  await pushSheet(nextSlot());
-  assert.match(sent.at(-1)!.text, /上次推送以来没有新筛出的项目/, "a notice is listed in one sheet only");
-  assert.deepEqual(sent.at(-1)!.at, [], "an empty sheet @s nobody");
+  const beforeEmpty = sent.length;
+  assert.deepEqual(await pushSheet(nextSlot()), { [main]: "skipped" });
+  assert.equal(sent.length, beforeEmpty, "no duplicate notice or empty reminder is sent");
 });
 
 test("when the model is down a notice waits for it; after 6 hours names hitting a keyword come as 待确认", async () => {
@@ -432,8 +434,11 @@ test("each group gets only the directions and platforms it chose, from when it w
   const create = (body: Record<string, unknown>) => app.inject({ method: "POST", url: "/api/admin/opportunities/groups", headers, payload: body });
   assert.equal((await create({ ...payload, webhook: "https://example.com/hook" })).statusCode, 400);
   assert.equal((await create({ ...payload, mentions: [{ name: "张三", mobile: "123" }] })).statusCode, 400);
+  await sql`UPDATE opp_notices SET discovered_at = now() - interval '1 hour'`;
   assert.equal((await create({ ...payload, reason: "测试" })).statusCode, 200);
+  assert.equal((await create({ ...payload, name: "片区群", regional: true, reason: "重复机器人" })).statusCode, 400);
   const [g] = await sql<{ id: number }[]>`SELECT id FROM opp_push_groups WHERE name = '运检方向群'`;
+  await sql`UPDATE opp_push_groups SET enabled_at = now() - interval '5 minutes' WHERE id=${g!.id}`;
   const second = `g${g!.id}`;
 
   listed = [notice("7001", "分群推送批次"), ...listed];

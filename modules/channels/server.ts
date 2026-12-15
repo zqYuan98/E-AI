@@ -34,3 +34,5 @@ export const channels: ServerModule = {
     app.post("/api/admin/channels/:key/reset", adminHandler(async (req, _reply, admin) => resetChannel(keyOf(req), String(bodyOf(req).reason ?? ""), actorOf(admin))));
   },
 };
+
+export { PROFESSIONS };

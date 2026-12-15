@@ -14,7 +14,7 @@ export function VisitBeacon() {
       fetch("/api/site/visit", {
         method: "POST", credentials: "same-origin", keepalive: true,
         headers: { "content-type": "application/json", "x-csrf-token": csrf },
-        body: JSON.stringify({ path: pathname, title: document.title }),
+        body: JSON.stringify({ path: pathname.startsWith("/briefs/") ? "/briefs" : pathname, title: document.title }),
       }).catch(() => {});
     }, 500);
     return () => clearTimeout(timer);

@@ -23,15 +23,15 @@ export const MAX_PUSH_ATTEMPTS = 3;
 
 export const pushEnabled = () => process.env.DINGTALK_PUSH_ENABLED === "true";
 
-class PushOutcomeUnknown extends Error {}
+export class PushOutcomeUnknown extends Error {}
 
-async function send(g: Pick<GroupRow, "webhook" | "secret">, title: string, text: string, atMobiles: string[]): Promise<void> {
+export async function send(g: Pick<GroupRow, "webhook" | "secret">, title: string, text: string, atMobiles: string[]): Promise<void> {
   const timestamp = Date.now();
   const sign = createHmac("sha256", g.secret).update(`${timestamp}\n${g.secret}`).digest("base64");
   let res: Response;
   try {
     res = await fetch(`${g.webhook}&timestamp=${timestamp}&sign=${encodeURIComponent(sign)}`, {
-      method: "POST",
+      method: "POST", redirect: "error",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ msgtype: "markdown", markdown: { title, text }, at: { atMobiles, isAtAll: false } }),
       signal: AbortSignal.timeout(15_000),
@@ -40,6 +40,7 @@ async function send(g: Pick<GroupRow, "webhook" | "secret">, title: string, text
     throw new PushOutcomeUnknown("钉钉没有响应，不确定是否已发出");
   }
   const body = await res.json().catch(() => null) as { errcode?: number; errmsg?: string } | null;
+  if (res.status >= 500 || (res.ok && typeof body?.errcode !== "number")) throw new PushOutcomeUnknown("钉钉没有给出明确回执");
   if (!res.ok || body?.errcode !== 0) throw new Error(`钉钉拒绝：${res.status} ${body?.errcode ?? ""} ${String(body?.errmsg ?? "").slice(0, 120)}`);
 }
 
@@ -216,6 +217,7 @@ export async function pushSheet(now = new Date(), opts: { retry?: boolean } = {}
       const at = deadlineAt(c.fileDeadline || c.bidDeadline);
       return at !== null && at.getTime() - now.getTime() <= SOON_HOURS * 3600_000;
     }).sort(byDeadline);
+    if (!fresh.length && !soon.length) { out[`g${g.id}`] = "skipped"; continue; }
     const k = keys.get(g.id)!;
     const { title, text } = sheetMessage(slot, fresh, soon, k, key !== "");
     const outcome = await deliver(g, k, title, text, fresh.length ? mentionsFor(g, fresh.map((c) => c.line)) : [], fresh.map((c) => c.id));
@@ -231,13 +233,13 @@ export async function pushSheet(now = new Date(), opts: { retry?: boolean } = {}
   return out;
 }
 
-/** 后台“测试”：给一个群发一条说明文字并 @ 它的提醒人，不占用信息表的防重复记录。 */
+/** 后台“测试”：给一个群发一条说明文字，不打扰提醒人，不占用信息表的防重复记录。 */
 export async function pushTest(id: number): Promise<void> {
   const g = await loadGroup(id);
   if (!pushEnabled()) throw Object.assign(new Error("推送安全阀没有打开（服务器 .env 里 DINGTALK_PUSH_ENABLED=true）"), { statusCode: 400 });
-  const text = `#### 投标商机推送测试\n\n“${md(g.name)}”已接通。每天 08:30、17:30 会把新筛出的投标项目做成盲投信息表推到这里。\n\n[打开投标商机 →](${sitePage("/opportunities")})`;
+  const text = `#### 投标商机推送测试\n\n“${md(g.name)}”已接通。${g.regional ? "仅接收后台已启用的片区简报。" : "有新增或临期项目时推送盲投信息表。"}\n\n[打开投标商机 →](${sitePage("/opportunities")})`;
   try {
-    await send(g, "投标商机推送测试", withMentions(text, g.mentions), g.mentions.map((m) => m.mobile));
+    await send(g, "投标商机推送测试", text, []);
   } catch (error) {
     throw Object.assign(new Error((error as Error).message), { statusCode: 400 });
   }

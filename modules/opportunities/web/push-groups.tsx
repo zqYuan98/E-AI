@@ -41,6 +41,7 @@ const platformName = (key: string, platforms: PlatformOption[]) =>
   platforms.find((p) => p.key === key)?.label ?? (key === "web" ? "其他招采平台（旧选项，请改选具体平台）" : key);
 
 function scope(g: PushGroup, platforms: PlatformOption[]) {
+  if (g.regional) return "片区专用 · 在“片区与订阅”绑定范围";
   return [
     g.lines.length ? g.lines.join("、") : "全部方向",
     g.sources.length ? g.sources.map((s) => platformName(s, platforms)).join("、") : "全部来源",
@@ -66,7 +67,7 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
   const set = (patch: Partial<PushGroupInput>) => setDraft((d) => d && { ...d, input: { ...d.input, ...patch } });
   const save = () => {
     if (!draft) return;
-    const { mentions, error } = parseMentions(draft.mentionsText, lines);
+    const { mentions, error } = draft.input.regional ? { mentions: draft.input.mentions, error: null } : parseMentions(draft.mentionsText, lines);
     const input = { ...draft.input, mentions };
     const problem = error
       ?? (!input.name.trim() ? "填一个群名，方便认出是哪个群" : null)
@@ -80,6 +81,7 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
   const sourceOptions = draft ? [...new Set([...platforms.map((p) => p.key), ...draft.input.sources])] : [];
 
   return (
+    <div id="push-groups" className="scroll-mt-20">
     <Card title={`推送群（${groups.length}）`} className="mb-5" pad={false} right={!draft && <Button size="sm" onClick={() => edit(null)}>添加推送群</Button>}>
       {groups.length ? (
         <DataTable
@@ -101,13 +103,13 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
               render: (g) => (
                 <div className="min-w-[220px] text-ui-caption-lg leading-relaxed text-ink-2">
                   <div>{scope(g, platforms)}</div>
-                  <div className="text-ink-4">每天 08:30、17:30 推盲投信息表</div>
+                  {!g.regional && <div className="text-ink-4">每天 08:30、17:30 推盲投信息表</div>}
                 </div>
               ),
             },
             {
               key: "m", label: "提醒人",
-              render: (g) => g.mentions.length
+              render: (g) => !g.regional && g.mentions.length
                 ? <span className="text-ui-caption-lg text-ink-2" title={g.mentions.map((m) => `${m.name}：${m.lines.length ? m.lines.join("、") : "全部方向"}`).join("\n")}>{g.mentions.map((m) => m.name).join("、")}</span>
                 : <span className="text-ui-caption text-ink-4">不 @ 人</span>,
             },
@@ -116,8 +118,8 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
               render: (g) => (
                 <div className="flex flex-col items-start gap-1 text-ui-caption text-ink-3">
                   <Badge tone={g.enabled ? "ok" : "muted"}>{g.enabled ? "启用" : "停用"}</Badge>
-                  <span>已推 {g.sent} 期{g.lastSentAt && <>，最近 <Time at={g.lastSentAt} /></>}</span>
-                  {g.problems > 0 && <Badge tone="bad" title={g.lastError}>7 天内 {g.problems} 期没推成</Badge>}
+                  {g.regional ? <a className="text-accent" href="/admin/briefings">查看片区与订阅</a> : <span>已推 {g.sent} 期{g.lastSentAt && <>，最近 <Time at={g.lastSentAt} /></>}</span>}
+                  {!g.regional && g.problems > 0 && <Badge tone="bad" title={g.lastError}>7 天内 {g.problems} 期没推成</Badge>}
                 </div>
               ),
             },
@@ -126,7 +128,7 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
               render: (g) => (
                 <div className="flex justify-end gap-1.5">
                   <Button size="sm" busy={pending === `test-${g.id}`} disabled={!pushEnabled} title={pushEnabled ? "发一条测试消息到这个群" : "推送安全阀没打开"}
-                    onClick={() => run("POST", `/api/admin/opportunities/groups/${g.id}/test`, undefined, { label: `test-${g.id}`, success: "测试消息已发出，请到钉钉群里看", revalidate: false })}>
+                    onClick={() => window.confirm(`将向“${g.name}”发送一条真实测试消息，不会 @ 成员。继续吗？`) && run("POST", `/api/admin/opportunities/groups/${g.id}/test`, undefined, { label: `test-${g.id}`, success: "测试消息已发出，请到钉钉群里看", revalidate: false })}>
                     测试
                   </Button>
                   <Button size="sm" disabled={!!draft} onClick={() => edit(g)}>编辑</Button>
@@ -154,6 +156,10 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
               <Input type="password" autoComplete="off" value={draft.input.secret} onChange={(e) => set({ secret: e.target.value })} className="font-mono text-ui-caption" />
             </Field>
           </div>
+          <Field label="群用途" hint="片区专用群只收已绑定的片区简报，不再接收全量盲投表。">
+            <Check checked={!!draft.input.regional} onChange={(regional) => set({ regional })}>片区早报或管理周报</Check>
+          </Field>
+          {draft.input.regional ? <Check checked={draft.input.enabled} onChange={(enabled) => set({ enabled })}>启用此群，等待片区绑定</Check> : <>
           <Field label="业务方向" hint="只推这些方向的项目；都不选就是全部方向">
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
               {options.map((l) => <Check key={l} checked={draft.input.lines.includes(l)} onChange={(on) => set({ lines: toggle(draft.input.lines, l, on) })}>{l}</Check>)}
@@ -175,6 +181,7 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
               placeholder={`张三 13800000000：${lines.slice(0, 2).join("、")}\n李四 13900000000`}
               onChange={(e) => setDraft({ ...draft, mentionsText: e.target.value })} className="font-mono text-ui-caption-lg" />
           </Field>
+          </>}
           <p className="text-ui-caption-lg text-ink-3">新加或重新启用的群，只列从那时起发现的公告，之前的不补发。</p>
           {error && <p role="alert" className="text-ui-label text-hot">{error}</p>}
           <div className="flex justify-end gap-2">
@@ -205,5 +212,6 @@ export function PushGroups({ groups, lines, platforms, pushEnabled }: { groups: 
         }}
       />
     </Card>
+    </div>
   );
 }

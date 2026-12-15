@@ -50,3 +50,5 @@ export const frontier: ServerModule = {
     });
   },
 };
+
+export { frontierUpdates } from "./backend/read.ts";

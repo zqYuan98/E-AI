@@ -31,7 +31,7 @@ async function call(url: string, init?: RequestInit): Promise<Record<string, unk
 // 应用的访问令牌两小时有效，期间重复取拿到的是同一个；提前五分钟换新。
 let token: { value: string; until: number } | null = null;
 
-async function accessToken(): Promise<string> {
+export async function accessToken(): Promise<string> {
   if (token && token.until > Date.now()) return token.value;
   const appkey = credential("integrations", "DINGTALK_APP_KEY")!;
   const appsecret = credential("integrations", "DINGTALK_APP_SECRET")!;
