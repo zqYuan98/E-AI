@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
+import { STRUCTURE_SYSTEM } from "@aihot/backend/editorial/analyze";
+import { ENTITIES } from "@aihot/backend/editorial/vocabulary";
 import { pickRepresentative, representativePriority } from "@aihot/backend/publication/representative";
 import { loadTimeline } from "@aihot/backend/publication/timeline";
 import { loadStoryFollowups } from "@aihot/backend/publication/followups";
 import { loadGroupReports } from "@aihot/backend/publication/groups";
-import { loadItemDetail } from "@aihot/backend/publication/detail";
+import { exportMarkdown, loadItemDetail } from "@aihot/backend/publication/detail";
 import { loadStoryDetail, v1HotTopics, v1Story } from "@aihot/backend/publication/stories";
 import { candidates } from "@aihot/backend/reports/edition";
 import { composeStoryDigest, DIGEST_PROMPT_VERSION, DIGEST_SYSTEM, DigestSchema } from "@aihot/backend/events/digest";
@@ -32,7 +34,7 @@ const provider = await stub(async (_hit, req) => {
     hold.entered.open();
     await hold.release.promise;
   }
-  return { id: "local", choices: [{ message: { content: JSON.stringify({ title: "南方电网 发布 Dots", digest: "Dots 的对话可用，但自主执行任务仍然消耗额度。", latest: "模型生成的无关最新进展不得使用" }) } }], usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 } };
+  return { id: "local", choices: [{ message: { content: JSON.stringify({ title: "OpenAI 发布 Dots", digest: "Dots 的对话可用，但自主执行任务仍然消耗额度。", latest: "模型生成的无关最新进展不得使用" }) } }], usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 } };
 });
 process.env.DEEPSEEK_BASE_URL = `${provider.url}/v1`;
 process.env.DEEPSEEK_API_KEY = "test-key";
@@ -40,14 +42,14 @@ after(async () => { await provider.close(); await stopBoss(); await closeDb(); }
 
 async function source(suffix: string, tier: string, owner: string | null = null, role: string | null = null) {
   const id = `${key}-${suffix}`;
-  await sql`INSERT INTO sources (id,name,kind,tier,participation_mode,owner_entity_id,config,first_party,next_fetch_at)
-    VALUES (${id},${suffix},'rss',${tier},'editorial',${owner},${sql.json(role ? { publisherRole: role } : {})},${tier !== 'T1'},'2100-01-01')`;
+  await sql`INSERT INTO sources (id,name,kind,tier,participation_mode,owner_entity_id,config,next_fetch_at)
+    VALUES (${id},${suffix},'rss',${tier},'editorial',${owner},${sql.json(role ? { publisherRole: role } : {})},'2100-01-01')`;
   return id;
 }
-async function story(title = "南方电网 发布 Dots") {
-  const [s] = await sql`INSERT INTO stories (public_id,title,first_report_at,latest_at,latest) VALUES (${randomUUID()},${title},${at(100)},${at(0)},'错误的生成进展') RETURNING id, public_id`;
+async function story(title = "OpenAI 发布 Dots") {
+  const [s] = await sql`INSERT INTO stories (public_id,title,first_report_at,latest_at) VALUES (${randomUUID()},${title},${at(100)},${at(0)}) RETURNING id, public_id`;
   const [f] = await sql`INSERT INTO facts (public_id,story_id,title,subject,action,object,conditions)
-    VALUES (${`f-${randomUUID()}`},${s!.id},${title},'南方电网','发布','Dots','自主执行任务消耗额度') RETURNING id, public_id`;
+    VALUES (${`f-${randomUUID()}`},${s!.id},${title},'OpenAI','发布','Dots','自主执行任务消耗额度') RETURNING id, public_id`;
   return { storyId: Number(s!.id), storyPublicId: s!.public_id as string, factId: Number(f!.id), factPublicId: f!.public_id as string };
 }
 async function report(sourceId: string, group: Awaited<ReturnType<typeof story>>, opts: { title: string; hours: number; selected?: boolean; score?: number; role?: string }) {
@@ -66,29 +68,56 @@ async function report(sourceId: string, group: Awaited<ReturnType<typeof story>>
   return id;
 }
 
+test("article detail and Markdown preserve a source date without a clock time", async () => {
+  const id = await report(await source("date-only", "T1"), await story(), { title: "Article with a publication date", hours: 1 });
+  const day = at(1).toISOString().slice(0, 10);
+  await sql`UPDATE articles SET publication_time=${day} WHERE id=${id}`;
+
+  const detail = await loadItemDetail(id);
+  assert.equal(detail.kind, "found");
+  assert.equal(detail.item.publishedDay, day);
+  assert.ok((await exportMarkdown(id))!.body.split("\n").includes(`- 发布时间：${day}`));
+});
+
 test("source tier and event ownership are separate; mentions of an entity do not establish authority", () => {
-  const row = { body_mode: "full" as const, score: 70, timeline_at: now, source_tier: "T2", publisher_role: null, owner_entity_id: null, fact_subject: "南方电网" };
-  const org = { ...row, source_tier: "T1_5", publisher_role: "organization", owner_entity_id: "csg", score: 60 };
+  const row = { body_mode: "full" as const, score: 70, timeline_at: now, source_tier: "T2", publisher_role: null, owner_entity_id: null, fact_subject: "OpenAI" };
+  const org = { ...row, source_tier: "T1_5", publisher_role: "organization", owner_entity_id: "openai", score: 60 };
   const person = { ...org, publisher_role: "person", score: 90 };
   assert.equal(pickRepresentative([person, org]), org);
   const first = { ...row, source_tier: "T1", score: 40, first_party: false };
   assert.equal(pickRepresentative([org, first]), first, "T1 does not depend on the first_party flag");
-  for (const subject of [null, "Databricks", "南方电网合作伙伴", "Sam Altman (@sama)"]) {
+  for (const subject of [null, "Databricks", "OpenAI合作伙伴", "Sam Altman (@sama)"]) {
     assert.equal(representativePriority({ ...org, fact_subject: subject }), 3, String(subject));
   }
-  assert.equal(representativePriority({ ...org, fact_subject: "大瓦特" }), 1, "exact configured product alias");
-  assert.equal(representativePriority({ ...org, fact_subject: "南方电网 / 国家电网" }), 1, "explicit co-subject list");
-  assert.equal(representativePriority({ ...org, owner_entity_id: "sgcc", fact_subject: "国家电网报" }), 1, "the company under another of its own names");
-  assert.equal(representativePriority({ ...org, owner_entity_id: "huawei", fact_subject: "百度 + 华为" }), 1);
-  assert.equal(representativePriority({ ...org, fact_subject: "南方电网 + " }), 3, "incomplete subject list is not evidence");
+  assert.equal(representativePriority({ ...org, fact_subject: "ChatGPT" }), 1, "exact configured product alias");
+  assert.equal(representativePriority({ ...org, fact_subject: "OpenAI / Anthropic" }), 1, "explicit co-subject list");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "qwen", fact_subject: "Qwen Team" }), 1, "the company under another of its own names");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "qwen", fact_subject: "千问创作" }), 1, "Alibaba Qwen's creation sub-brand");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "qwen", fact_subject: "HappyWan" }), 1, "Alibaba's video generation brand");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "google", fact_subject: "Google Antigravity" }), 1, "Google's agent IDE sub-brand");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "anthropic", fact_subject: "Claude Devs" }), 1, "Anthropic's developer account name");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "ant-group", fact_subject: "Ant Ling (蚂蚁百灵)" }), 1, "Ant Group Ling official account");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "tencent", fact_subject: "Tencent-Hunyuan" }), 1, "Tencent Hunyuan official account");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "stepfun", fact_subject: "阶跃星辰 (StepFun)" }), 1, "StepFun bilingual subject");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "openbmb", fact_subject: "面壁智能" }), 1, "OpenBMB official account");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "minimax", fact_subject: "Hailuo_AI" }), 1, "MiniMax Hailuo sub-brand");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "mistral", fact_subject: "Mistral AI" }), 1, "Mistral AI official account");
+  for (const [id, e] of Object.entries(ENTITIES)) {
+    if (e.ownerOnly) assert.equal(STRUCTURE_SYSTEM.includes(`${id}（`), false, `ownerOnly entity ${id} stays out of STRUCTURE_SYSTEM prompt`);
+  }
+  assert.equal(representativePriority({ ...org, owner_entity_id: "world-labs", fact_subject: "AMD + World Labs" }), 1);
+  assert.equal(representativePriority({ ...org, owner_entity_id: "xai", fact_subject: "SpaceXSI" }), 1, "xAI after its rename to SpaceX Super Intelligence");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "xai", fact_subject: "Grok Bot" }), 1, "xAI's agent product");
+  assert.equal(representativePriority({ ...org, owner_entity_id: "meta", fact_subject: "Muse" }), 1, "Meta's agent product");
+  assert.equal(representativePriority({ ...org, fact_subject: "OpenAI + " }), 3, "incomplete subject list is not evidence");
   assert.equal(representativePriority({ ...org, owner_entity_id: null }), 3);
   assert.equal(representativePriority({ ...org, owner_entity_id: "unregistered-org", fact_subject: "unregistered-org" }), 3, "equal unknown strings are not verified identity");
-  assert.equal(representativePriority({ ...org, fact_subject: "南方电网 + unregistered-org" }), 3, "an unrecognized co-subject is not silently accepted");
+  assert.equal(representativePriority({ ...org, fact_subject: "OpenAI + unregistered-org" }), 3, "an unrecognized co-subject is not silently accepted");
   assert.equal(representativePriority({ ...row, first_party: true } as typeof row), 3, "the first_party flag never elevates a source");
 });
 
 test("mentions cannot choose a timeline origin, anchor, representative, or a latest-progress link", async () => {
-  const organization = await source("organization", "T1_5", "csg", "organization");
+  const organization = await source("organization", "T1_5", "openai", "organization");
   const media = await source("media", "T2");
   const t1 = await source("t1", "T1");
   const g = await story();
@@ -99,7 +128,7 @@ test("mentions cannot choose a timeline origin, anchor, representative, or a lat
   await report(t1, g, { title: "未入选官网稿", hours: 4, selected: false, score: 30 });
   const q = { channel: "all" as const, category: null, tag: key, now };
   const timeline = await loadTimeline(q);
-  const card = timeline.cards.find(c => c.key === `f${g.factId}`)!;
+  const card = timeline.cards.find(c => c.key.startsWith(`s:${g.storyPublicId}:`))!;
   assert.equal(card.item.id, official);
   assert.equal(card.anchorAt, at(3).toISOString());
   assert.ok(timeline.cards.some(c => c.key === `a${earlyMention}`) && timeline.cards.some(c => c.key === `a${lateMention}`), "a stale mention projection stays an independent selected article");
@@ -169,7 +198,7 @@ test("website and machine stories choose the same latest development and archive
   }
 });
 
-test("digest input excludes mentions, preserves scoped conditions, and ignores generated latest", async () => {
+test("digest input excludes mentions and preserves scoped conditions", async () => {
   const s = await source("digest", "T1");
   const g = await story();
   const main = await report(s, g, { title: "Dots 任务仍计费用量", hours: 5 });
@@ -181,8 +210,6 @@ test("digest input excludes mentions, preserves scoped conditions, and ignores g
   assert.ok(digestPrompt.includes("Tasks consume usage.") && digestPrompt.includes("自主执行任务消耗额度"));
   assert.ok(!digestPrompt.includes(mention) && !digestPrompt.includes("MENTION MUST NOT ENTER DIGEST"));
   assert.ok(!digestPrompt.includes(composite), "known composite input is excluded before its stale hard membership is cleaned");
-  const [stored] = await sql`SELECT latest FROM stories WHERE id=${g.storyId}`;
-  assert.equal(stored!.latest, "Dots 任务仍计费用量");
   const calls = provider.hits();
   assert.equal((await composeStoryDigest(g.storyId)).updated, false);
   assert.equal(provider.hits(), calls);
@@ -201,8 +228,8 @@ test("digest input excludes mentions, preserves scoped conditions, and ignores g
   const beforeClear = provider.hits();
   assert.equal((await composeStoryDigest(g.storyId)).updated, true);
   assert.equal(provider.hits(), beforeClear, "clearing an empty story does not call a model");
-  const [cleared] = await sql`SELECT digest, latest FROM stories WHERE id=${g.storyId}`;
-  assert.deepEqual({ ...cleared }, { digest: null, latest: null });
+  const [cleared] = await sql`SELECT digest FROM stories WHERE id=${g.storyId}`;
+  assert.equal(cleared!.digest, null);
 });
 
 // A prompt change reaches a story only when its reports change; the rewrite writes it again now, from the
@@ -326,6 +353,12 @@ test("a story summary is visible only while a current public report supports tho
   const s = await source("summary-evidence", "T1");
   const g = await story();
   const id = await report(s, g, { title: "当前可核实的事实摘要", hours: 2, selected: false });
+  const composed = await composeStoryDigest(g.storyId);
+  const [initialStory] = await sql<{ digest_version: number | null }[]>`SELECT digest_version FROM stories WHERE id = ${g.storyId}`;
+  assert.equal(initialStory!.digest_version, composed.version);
+  // Adding an internal admin remark in sources.name must not invalidate the published digest.
+  await sql`UPDATE sources SET name = name || '（编辑部备注）' WHERE id = ${s}`;
+  assert.ok((await storyTexts([g.storyId], now)).get(g.storyId)!.digest, "admin parenthetical note keeps digest valid");
   await sql`UPDATE stories SET summary = '当前可核实的事实摘要' WHERE id = ${g.storyId}`;
   assert.equal((await storyTexts([g.storyId], now)).get(g.storyId)!.summary, "当前可核实的事实摘要");
   await overrideFields(id, { fields: { summary: "已更正事实摘要" }, reason: "correct supporting report", version: 0 }, "test");
@@ -339,23 +372,23 @@ test("the hot board shows an event under its own title, linked to the fact most 
   const s = await source("hot", "T2");
   const official = await source("hot-official", "T1");
   const other = await source("hot-other", "T2");
-  const g = await story("南方电网 发布 Dots");
-  const fact = async (title: string) => Number((await sql`INSERT INTO facts (public_id,story_id,title,subject) VALUES (${`f-${randomUUID()}`},${g.storyId},${title},'南方电网') RETURNING id`)[0]!.id);
+  const g = await story("OpenAI 发布 Dots");
+  const fact = async (title: string) => Number((await sql`INSERT INTO facts (public_id,story_id,title,subject) VALUES (${`f-${randomUUID()}`},${g.storyId},${title},'OpenAI') RETURNING id`)[0]!.id);
   // A leak opens the story and a single follow-up scores highest; the launch is what two sources report.
-  const leak = await report(s, { ...g, factId: await fact("南方电网 常驻助手曝光") }, { title: "发布前的爆料", hours: 30, score: 99 });
+  const leak = await report(s, { ...g, factId: await fact("OpenAI 常驻助手曝光") }, { title: "发布前的爆料", hours: 30, score: 99 });
   const media = await report(s, g, { title: "Dots 媒体报道", hours: 4, score: 90 });
   const blog = await report(official, g, { title: "Dots 官网发布", hours: 3, score: 60 });
-  const followUp = await report(other, { ...g, factId: await fact("大瓦特 Space 新进展") }, { title: "Space 高分报道", hours: 2, score: 99 });
+  const followUp = await report(other, { ...g, factId: await fact("ChatGPT Space 新进展") }, { title: "Space 高分报道", hours: 2, score: 99 });
   for (const [i, id] of [leak, media, blog, followUp].entries()) await sql`INSERT INTO story_signals (story_id,article_id,source_id,participant_key,kind,observed_at)
     VALUES (${g.storyId},${id},(SELECT source_id FROM articles WHERE id=${id}),${`${key}-participant-${i}`},'editorial',${at(1)})`;
   await computeHotRanking(now);
   const entry = (await latestHotRanking())!.entries.find(e => e.storyId === g.storyId)!;
   assert.ok(entry);
-  assert.equal(entry.title, "南方电网 发布 Dots");
+  assert.equal(entry.title, "OpenAI 发布 Dots");
   assert.equal(entry.representativeItemId, blog, "the launch's first-party report, not the earlier leak or a later high score");
   assert.equal(entry.participantCount, 3, "heat still counts each source once");
-  await sql`UPDATE stories SET title='南方电网 发布常驻智能体 Dots' WHERE id=${g.storyId}`;
-  assert.equal((await latestHotRanking())!.entries.find(e => e.storyId === g.storyId)!.title, "南方电网 发布常驻智能体 Dots", "a retitled event shows at once");
+  await sql`UPDATE stories SET title='OpenAI 发布常驻智能体 Dots' WHERE id=${g.storyId}`;
+  assert.equal((await latestHotRanking())!.entries.find(e => e.storyId === g.storyId)!.title, "OpenAI 发布常驻智能体 Dots", "a retitled event shows at once");
   await sql`UPDATE fact_articles SET role='mention' WHERE article_id=${blog}`;
   assert.ok(!(await latestHotRanking())!.entries.some(e => e.storyId === g.storyId), "regrouped or mention-only representatives leave cached rankings immediately");
 });
@@ -386,18 +419,23 @@ test("hot exits date latest progress by current event evidence after a withdrawa
 
 test("an editor moves a report into the fact it repeats: no false development remains and the membership is the editor's", async () => {
   const s = await source("move", "T1");
-  const g = await story("南方电网 发布 GPT-6.1 Sol");
+  const g = await story("OpenAI 发布 GPT-6.1 Sol");
   const launch = await report(s, g, { title: "Sol 官网发布", hours: 6 });
-  const [dup] = await sql`INSERT INTO facts (public_id,story_id,title,subject) VALUES (${`f-${randomUUID()}`},${g.storyId},'南方电网发布GPT-6.1 Sol模型','南方电网') RETURNING id`;
+  const [dup] = await sql`INSERT INTO facts (public_id,story_id,title,subject) VALUES (${`f-${randomUUID()}`},${g.storyId},'OpenAI发布GPT-6.1 Sol模型','OpenAI') RETURNING id`;
   const repost = await report(s, { ...g, factId: Number(dup!.id) }, { title: "官方线程里的重复发布", hours: 1 });
   await sql`INSERT INTO story_signals (story_id,article_id,source_id,participant_key,kind,observed_at) VALUES (${g.storyId},${repost},${s},${`source:${s}`},'editorial',${at(1)})`;
   // Moving re-derives the publication from its analysis, which carries no test tag: read the unfiltered timeline.
-  const cards = async () => (await loadTimeline({ channel: "all", category: null, tag: null, limit: 40, now: new Date() })).cards.filter(c => [launch, repost].includes(c.item.id));
-  assert.equal((await cards()).length, 2);
+  // Home shows an event once a Beijing day, so whether the repost has a row of its own or is a development
+  // under the launch's row depends on whether midnight falls between them: read both the same way.
+  const rows = async () => (await loadTimeline({ channel: "all", category: null, tag: null, limit: 40, now: new Date() })).cards
+    .filter(c => [c.item.id, ...(c.developments ?? []).map(d => d.id)].some(id => [launch, repost].includes(id)));
+  const sides = (list: Awaited<ReturnType<typeof rows>>) => list.flatMap(c => [c.item.id, ...(c.developments ?? []).map(d => d.id)]).sort();
+  assert.deepEqual(sides(await rows()), [launch, repost].sort(), "before the move the repost reads as a development of its own");
   assert.deepEqual(await moveToFact(repost, g.factPublicId, "同一次发布的官方重复帖", "test"), { fact: g.factId, story: g.storyId, left: 1 });
-  const after = await cards();
+  const after = await rows();
   assert.equal(after.length, 1);
   assert.equal(after[0]!.item.id, launch);
+  assert.equal((after[0]!.developments ?? []).length, 0, "no false development remains");
   assert.equal(after[0]!.group!.reportCount, 2);
   assert.deepEqual([...await sql`SELECT fact_id, role, manual, evidence FROM fact_articles WHERE article_id=${repost}`].map(r => ({ ...r, fact_id: Number(r.fact_id) })),
     [{ fact_id: g.factId, role: "report", manual: true, evidence: "Tasks consume usage." }]);
@@ -417,11 +455,11 @@ test("an in-flight digest cannot overwrite an editor revision or a merge, and it
     await entered.promise;
     const user = digestPrompt;
     try {
-      await sql`UPDATE stories SET version=version+2,origin='manual',title='人工修正后的事件',digest='人工修正后的综述内容',latest='人工确认进展',merged_into=${target?.storyId ?? null} WHERE id=${g.storyId}`;
+      await sql`UPDATE stories SET version=version+2,origin='manual',title='人工修正后的事件',digest='人工修正后的综述内容',merged_into=${target?.storyId ?? null} WHERE id=${g.storyId}`;
     } finally { release.open(); }
     assert.deepEqual(await pending,{updated:false});
-    const [stored] = await sql`SELECT version,title,digest,latest,merged_into FROM stories WHERE id=${g.storyId}`;
-    assert.deepEqual({...stored},{version:3,title:'人工修正后的事件',digest:'人工修正后的综述内容',latest:'人工确认进展',merged_into:target?.storyId ?? null});
+    const [stored] = await sql`SELECT version,title,digest,merged_into FROM stories WHERE id=${g.storyId}`;
+    assert.deepEqual({...stored},{version:3,title:'人工修正后的事件',digest:'人工修正后的综述内容',merged_into:target?.storyId ?? null});
     assert.equal((await sql`SELECT 1 FROM story_digests WHERE story_id=${g.storyId}`).length,0,'obsolete input cannot create digest history');
     const calls = provider.hits();
     const reused = await chatJson({model:'deepseek-flash',purpose:'story_digest',subject:`story:${g.storyId}@1`,promptVersion:DIGEST_PROMPT_VERSION,

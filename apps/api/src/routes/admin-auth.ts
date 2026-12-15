@@ -1,28 +1,24 @@
 // Admin sign-in and the /api/admin guard; auth checks and logout require a real session.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ZodError } from "zod";
-import type { AdminMe } from "@aihot/contracts/admin";
-import { DEPLOYMENT, SITE } from "@aihot/site";
+import { safeReturn, SIGN_IN_HOME } from "@aihot/contracts/admin";
+import { ADMIN } from "@aihot/site";
 import { config } from "@aihot/backend/config";
 import { serverModules } from "@aihot/backend/modules";
 import { originAllowed } from "@aihot/contracts/access";
 import {
-  completeLogin,
   cookie,
   endSession,
-  feishuLoginConfigured,
   LoginRejected,
-  loginRedirect,
-  parseCookies,
   passwordLogin,
-  safeReturn,
   SESSION_COOKIE,
   SESSION_DAYS,
   sessionPrincipal,
-  STATE_COOKIE,
   type AdminPrincipal,
 } from "@aihot/backend/admin/auth";
-import { sendProblem } from "../http/respond.ts";
+import { adminPagePrincipal, previewPrincipal } from "@aihot/backend/admin/preview";
+import type { Previewer } from "@aihot/backend/modules";
+import { clientIp, sendProblem } from "../http/respond.ts";
 
 /** Cookies are Secure whenever the site is served over HTTPS. */
 const secure = () => config.siteUrl.startsWith("https://");
@@ -70,43 +66,78 @@ export function adminHandler(fn: AdminHandler) {
     try {
       return await fn(req, reply, admin);
     } catch (error) {
-      if (error instanceof ZodError) {
-        return sendProblem(req, reply, { status: 400, code: "invalid_request", detail: error.issues.map((issue) => `${issue.path.join(".") || "请求"}: ${issue.message}`).join("; ").slice(0, 300) });
-      }
-      if ((error as { statusCode?: number }).statusCode === 400 || error instanceof SyntaxError) {
-        return sendProblem(req, reply, { status: 400, code: "invalid_request", detail: String((error as Error).message).slice(0, 300) });
-      }
-      if ((error as { code?: string }).code === "conflict") return sendProblem(req, reply, { status: 409, code: "conflict", detail: (error as Error).message });
-      req.log.error({ err: error, path: req.url.split("?")[0] }, "admin api error");
-      return sendProblem(req, reply, { status: 500, code: "internal_error", detail: "The request could not be processed." });
+      return handlerError(req, reply, error);
     }
   };
 }
 
-/** Feishu sign-in: the state cookie, then Feishu's authorization page. */
-function feishuRedirect(reply: FastifyReply, returnTo: string) {
-  const { url, stateCookie } = loginRedirect(returnTo);
-  reply.header("Set-Cookie", cookie(STATE_COOKIE, stateCookie, 600, secure())).header("Cache-Control", "no-store");
-  return reply.redirect(url, 302);
+function handlerError(req: FastifyRequest, reply: FastifyReply, error: unknown) {
+  if (error instanceof ZodError) {
+    return sendProblem(req, reply, { status: 400, code: "invalid_request", detail: error.issues.map((issue) => `${issue.path.join(".") || "请求"}: ${issue.message}`).join("; ").slice(0, 300) });
+  }
+  if ((error as { statusCode?: number }).statusCode === 400 || error instanceof SyntaxError) {
+    return sendProblem(req, reply, { status: 400, code: "invalid_request", detail: String((error as Error).message).slice(0, 300) });
+  }
+  if ((error as { code?: string }).code === "conflict") return sendProblem(req, reply, { status: 409, code: "conflict", detail: (error as Error).message });
+  req.log.error({ err: error, path: req.url.split("?")[0] }, "admin api error");
+  return sendProblem(req, reply, { status: 500, code: "internal_error", detail: String((error as Error).message).slice(0, 300) });
+}
+
+function readOnlyAccessHandler(
+  load: (cookieHeader: string | undefined) => Promise<Previewer | null>,
+  label: string,
+  fn: (req: FastifyRequest, reply: FastifyReply, previewer: Previewer) => Promise<unknown>,
+) {
+  return async (req: FastifyRequest, reply: FastifyReply) => {
+    reply.header("Cache-Control", "no-store");
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      reply.header("Allow", "GET, HEAD");
+      return sendProblem(req, reply, { status: 405, code: "method_not_allowed", detail: `${label} data is read-only.` });
+    }
+    const previewer = await load(req.headers.cookie);
+    if (!previewer) return sendProblem(req, reply, { status: 401, code: "unauthorized", detail: `${label} access required.` });
+    try {
+      return await fn(req, reply, previewer);
+    } catch (error) {
+      return handlerError(req, reply, error);
+    }
+  };
+}
+
+/** Gray data is read-only, for engine admins or module-approved previewers. */
+export function previewHandler(fn: (req: FastifyRequest, reply: FastifyReply, previewer: Previewer) => Promise<unknown>) {
+  return readOnlyAccessHandler(previewPrincipal, "Preview", fn);
+}
+
+export function adminPageHandler(fn: (req: FastifyRequest, reply: FastifyReply, previewer: Previewer) => Promise<unknown>) {
+  return readOnlyAccessHandler(adminPagePrincipal, "Admin page", fn);
 }
 
 export function registerAdminAuth(app: FastifyInstance) {
-  // The web admin sends a signed-out visitor here with ?return=, a reverse proxy with the site's header.
-  // With Feishu as the only way in, sign-in starts there at once; otherwise the sign-in page (in the web
-  // app) offers the ways in.
+  for (const [path, load, label] of [
+    ["/api/admin/preview", previewPrincipal, "Preview"],
+    ["/api/admin/page-access", adminPagePrincipal, "Admin page"],
+  ] as const) {
+    app.get(path, async (req, reply) => {
+      reply.header("Cache-Control", "private, no-store");
+      const principal = await load(req.headers.cookie);
+      if (!principal) return sendProblem(req, reply, { status: 401, code: "unauthorized", detail: `${label} access required.`, cacheControl: "private, no-store" });
+      return { name: principal.name };
+    });
+  }
+  if (!ADMIN) return;
+
+  // The web admin sends a signed-out visitor here with ?return=.
   app.get("/api/auth/login", async (req, reply) => {
-    const returnTo = String(
-      (req.query as Record<string, string>).return
-      ?? (DEPLOYMENT.loginReturnHeader ? req.headers[DEPLOYMENT.loginReturnHeader.toLowerCase()] : undefined)
-      ?? "/admin",
-    );
-    if (feishuLoginConfigured() && !config.adminPassword) return feishuRedirect(reply, returnTo);
+    const returnTo = String((req.query as Record<string, string>).return ?? SIGN_IN_HOME);
+    // A live session does not need signing in again: go straight to where the visitor was headed.
+    if (await sessionPrincipal(req.headers.cookie)) return reply.header("Cache-Control", "no-store").redirect(safeReturn(returnTo), 302);
     return reply.header("Cache-Control", "no-store").redirect(loginPage(returnTo), 302);
   });
 
-  app.get("/api/auth/options", async (_req, reply) => reply.header("Cache-Control", "no-store").send({ password: !!config.adminPassword, feishu: feishuLoginConfigured() }));
+  app.get("/api/auth/options", async (_req, reply) => reply.header("Cache-Control", "no-store").send({ password: !!config.adminPassword }));
 
-  // The sign-in form posts as a plain HTML form; only this route reads that format.
+  // The sign-in and sign-out forms post as plain HTML forms; only these routes read that format.
   app.register(async (form) => {
     form.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string", bodyLimit: 16 * 1024 }, (_req, body, done) => {
       done(null, Object.fromEntries(new URLSearchParams(String(body))));
@@ -114,9 +145,9 @@ export function registerAdminAuth(app: FastifyInstance) {
     form.post("/api/auth/password", { bodyLimit: 16 * 1024 }, async (req, reply) => {
       if (!sameOrigin(req)) return sendProblem(req, reply, { status: 403, code: "forbidden", detail: "A same-origin request is required." });
       const b = (req.body ?? {}) as Record<string, string>;
-      const returnTo = String(b.return ?? "/admin");
+      const returnTo = String(b.return ?? SIGN_IN_HOME);
       reply.header("Cache-Control", "no-store");
-      if (tooManyAttempts(String(req.ip))) return reply.redirect(loginPage(returnTo, "too-many"), 303);
+      if (tooManyAttempts(clientIp(req))) return reply.redirect(loginPage(returnTo, "too-many"), 303);
       try {
         const { token, returnTo: target } = await passwordLogin(String(b.password ?? ""), returnTo, req.headers["user-agent"]);
         reply.header("Set-Cookie", cookie(SESSION_COOKIE, token, SESSION_DAYS * 86400, secure()));
@@ -127,30 +158,13 @@ export function registerAdminAuth(app: FastifyInstance) {
         return reply.redirect(loginPage(returnTo, error instanceof LoginRejected && /ADMIN_PASSWORD/.test(error.message) ? "unset" : "wrong"), 303);
       }
     });
+    // Signing out is a plain form too: outside this scope its empty urlencoded body would be a 415.
+    form.post("/api/auth/logout", async (req, reply) => {
+      await endSession(req.headers.cookie);
+      reply.header("Set-Cookie", cookie(SESSION_COOKIE, "", 0, secure())).header("Cache-Control", "no-store");
+      return reply.redirect("/", 303);
+    });
   });
-
-  // Feishu sign-in (FEISHU_LOGIN_APP_ID / FEISHU_LOGIN_APP_SECRET and an allowlist), from the sign-in page.
-  app.get("/api/auth/feishu", async (req, reply) => {
-    const returnTo = String((req.query as Record<string, string>).return ?? "/admin");
-    if (!feishuLoginConfigured()) return reply.header("Cache-Control", "no-store").redirect(loginPage(returnTo), 302);
-    return feishuRedirect(reply, returnTo);
-  });
-
-  // The callback registered in the Feishu open platform: the state cookie comes back here.
-  app.get("/api/auth/callback", async (req, reply) => {
-    const q = req.query as Record<string, string>;
-    reply.header("Cache-Control", "no-store");
-    try {
-      const { token, returnTo } = await completeLogin(String(q.code ?? ""), String(q.state ?? ""), parseCookies(req.headers.cookie)[STATE_COOKIE], req.headers["user-agent"]);
-      reply.header("Set-Cookie", [cookie(SESSION_COOKIE, token, SESSION_DAYS * 86400, secure()), cookie(STATE_COOKIE, "", 0, secure())]);
-      return reply.redirect(returnTo, 302);
-    } catch (error) {
-      const message = error instanceof LoginRejected ? error.message : "登录失败，请稍后再试";
-      if (!(error instanceof LoginRejected)) req.log.error({ err: error }, "admin login failed");
-      return reply.code(403).type("text/html; charset=utf-8").send(`<!doctype html><meta charset="utf-8"><title>登录失败 · ${SITE.name}</title><p style="font:16px system-ui;padding:40px">${message}。<a href="/api/auth/login">重新登录</a></p>`);
-    }
-  });
-
   // For a reverse proxy that guards /admin itself (auth_request): 204 with a live session, else 401.
   // Only the session cookie counts here, never the development stand-in.
   app.get("/api/auth/check", async (req, reply) => {

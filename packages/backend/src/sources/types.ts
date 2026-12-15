@@ -7,11 +7,16 @@ export interface SourceRow {
   config: Record<string, any>;
   tier: string;
   participation_mode: "editorial" | "hot_signal" | "isolated";
-  first_party: boolean;
+  /** Uses besides the news pipeline, each declared by an installed module (sources/uses.ts). */
+  uses: string[];
   interval_minutes: number;
   enabled: boolean;
   cursor: Record<string, any> | null;
   fail_count: number;
+  health?: string;
+  last_error?: string | null;
+  last_ok_at?: Date | null;
+  next_fetch_at?: Date | null;
 }
 
 /**
@@ -21,6 +26,8 @@ export interface SourceRow {
  */
 export type Candidate = Omit<MaterialInput, "sourceId" | "via"> & {
   categories?: string[];
+  /** This listing dates the post itself, rather than the submission of an external link. */
+  listingDatesOriginal?: boolean;
 };
 
 export class FetchError extends Error {}

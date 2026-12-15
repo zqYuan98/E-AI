@@ -1,7 +1,6 @@
 import { SITE } from "@aihot/site";
 import { ENTITIES } from "@aihot/industry/taxonomy";
 import { useState } from "react";
-import { Link } from "react-router";
 import type { Route } from "./+types/source";
 import { REPLACEABLE_SOURCE_KINDS, type AdminSource, type AdminSourceDetail, type AdminSourcePreview, type AdminSourceUpdate } from "@aihot/contracts/admin";
 import { adminGet } from "../../lib/admin.server";
@@ -9,6 +8,7 @@ import { useAdminAction } from "../../features/admin/action";
 import { bj, duration, num } from "../../features/admin/format";
 import { HEALTH_LABEL, KIND_LABEL, MODE_LABEL, RUN_STATUS_LABEL, SOURCE_FIELD_LABEL, TIER_LABEL, VISIBILITY_LABEL } from "../../features/admin/labels";
 import { AdminPage, Badge, Button, Card, DataTable, Dot, Empty, Field, healthTone, Input, Json, KV, ReasonDialog, Select, Stat, Textarea, Time } from "../../features/admin/ui";
+import { Link } from "../../lib/link";
 
 
 /** X runs: pages read, and older stretches still to read (backlog) or given up (dropped). */
@@ -21,7 +21,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: `${loaderData?.source.name ?? "信源"} · ${SITE.name} 后台` }];
 
-type Draft = Pick<AdminSource, "name" | "kind" | "interval_minutes" | "tier" | "participation_mode" | "signal_group_id" | "first_party" | "owner_entity_id" | "site_fulltext" | "syndicate_fulltext"> & { tags: string; config: string };
+type Draft = Pick<AdminSource, "name" | "kind" | "interval_minutes" | "tier" | "selection_class" | "participation_mode" | "uses" | "signal_group_id" | "owner_entity_id" | "site_fulltext" | "syndicate_fulltext"> & { tags: string; config: string };
 
 function draftOf(s: AdminSource): Draft {
   return {
@@ -29,9 +29,10 @@ function draftOf(s: AdminSource): Draft {
     kind: s.kind,
     interval_minutes: s.interval_minutes,
     tier: s.tier,
+    selection_class: s.selection_class,
     participation_mode: s.participation_mode,
+    uses: s.uses,
     signal_group_id: s.signal_group_id,
-    first_party: s.first_party,
     owner_entity_id: s.owner_entity_id,
     site_fulltext: s.site_fulltext,
     syndicate_fulltext: s.syndicate_fulltext,
@@ -41,7 +42,7 @@ function draftOf(s: AdminSource): Draft {
 }
 
 export default function SourceDetail({ loaderData }: Route.ComponentProps) {
-  const { source: s, runs, items, stats, history } = loaderData;
+  const { source: s, runs, items, stats, history, useLabels } = loaderData;
   const { run, pending } = useAdminAction();
   const [draft, setDraft] = useState<Draft>(() => draftOf(s));
   // The saved source the draft started from, and what changed in it under unsaved edits.
@@ -108,9 +109,10 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
           {s.name}
           <Badge>{KIND_LABEL[s.kind] ?? s.kind}</Badge>
           <Badge tone={s.participation_mode === "editorial" ? "accent" : "muted"}>{MODE_LABEL[s.participation_mode]}</Badge>
+          {s.uses.map((u) => <Badge key={u} tone="info">{useLabels[u] ?? u}</Badge>)}
         </span>
       }
-      subtitle={<span className="font-mono text-[12px]">{s.id}</span>}
+      subtitle={<span className="font-mono text-ui-caption">{s.id}</span>}
       actions={
         <>
           <Button
@@ -139,7 +141,7 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
         <Stat
           label="健康"
           value={
-            <span className="inline-flex items-center gap-2 text-[18px]">
+            <span className="inline-flex items-center gap-2 text-ui-heading-sm">
               <Dot tone={s.enabled ? healthTone(s.health) : "muted"} />
               {s.enabled ? HEALTH_LABEL[s.health] ?? s.health : "已暂停"}
             </span>
@@ -150,17 +152,17 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
         <Stat label="近 7 天" value={num(stats.last7d)} />
         <Stat label="入选精选" value={num(stats.selected)} />
       </div>
-      {s.last_error && s.health !== "ok" && <div className="mb-5 rounded-card bg-hot-soft px-4 py-3 text-[13px] text-hot ring-1 ring-hot/20">{s.last_error}</div>}
+      {s.last_error && s.health !== "ok" && <div className="mb-5 rounded-card bg-hot-soft px-4 py-3 text-ui-label text-hot ring-1 ring-hot/20">{s.last_error}</div>}
 
       {preview && (
         <Card className="mb-5" title={`预览：${preview.count} 条（${preview.ms}ms，未入库）`} right={<button onClick={() => setPreview(null)}>收起</button>}>
           {preview.items.length ? (
             <ul className="space-y-2.5">
               {preview.items.map((i) => (
-                <li key={i.url} className="text-[13px]">
+                <li key={i.url} className="text-ui-label">
                   <a href={i.url} target="_blank" rel="noreferrer" className="font-medium text-ink hover:text-accent">{i.title}</a>
-                  <div className="text-[12px] text-ink-4">{i.publishedAt ? bj(i.publishedAt, true) : "无发布时间"} · {i.url}</div>
-                  {i.excerpt && <div className="mt-0.5 line-clamp-2 text-[12.5px] text-ink-3">{i.excerpt}</div>}
+                  <div className="text-ui-caption text-ink-4">{i.publishedAt ? bj(i.publishedAt, true) : "无发布时间"} · {i.url}</div>
+                  {i.excerpt && <div className="mt-0.5 line-clamp-2 text-ui-caption-lg text-ink-3">{i.excerpt}</div>}
                 </li>
               ))}
             </ul>
@@ -192,9 +194,32 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
                   {Object.entries(MODE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </Select>
               </Field>
+              {Object.keys(useLabels).length > 0 && (
+                <Field label="其他用途">
+                  <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1.5 text-ui-label text-ink-2">
+                    {Object.entries(useLabels).map(([u, label]) => (
+                      <label key={u} className="inline-flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-[var(--accent)]"
+                          checked={draft.uses.includes(u)}
+                          onChange={(e) => setDraft({ ...draft, uses: Object.keys(useLabels).filter((k) => (k === u ? e.target.checked : draft.uses.includes(k))) })}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </Field>
+              )}
               <Field label="等级" hint="仅 T1 为一手信源">
                 <Select value={draft.tier} onChange={(e) => setDraft({ ...draft, tier: e.target.value })}>
                   {Object.entries(TIER_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </Select>
+              </Field>
+              <Field label="类别" hint="抬高精选门槛，一手身份不变">
+                <Select value={draft.selection_class ?? ""} onChange={(e) => setDraft({ ...draft, selection_class: e.target.value || null })}>
+                  <option value="">无（按等级）</option>
+                  {Object.entries(SELECTION_CLASS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </Select>
               </Field>
               <Field label="讨论分组 ID" hint="同一机构的多个账号共用，热度只算一次">
@@ -210,7 +235,7 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
               <Field label="标签（逗号分隔）">
                 <Input value={draft.tags} onChange={(e) => setDraft({ ...draft, tags: e.target.value })} />
               </Field>
-              <div className="flex flex-col justify-end gap-2 text-[13px] text-ink-2">
+              <div className="flex flex-col justify-end gap-2 text-ui-label text-ink-2">
                 {([
                   ["site_fulltext", "站内可展示全文"],
                   ["syndicate_fulltext", "对外接口可带全文"],
@@ -224,9 +249,9 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
             </div>
             <div className="mt-4">
               <Field label="采集配置（JSON）">
-                <Textarea className="font-mono !text-[12px]" rows={Math.min(18, draft.config.split("\n").length + 1)} value={draft.config} onChange={(e) => setDraft({ ...draft, config: e.target.value })} spellCheck={false} />
+                <Textarea className="font-mono !text-ui-caption" rows={Math.min(18, draft.config.split("\n").length + 1)} value={draft.config} onChange={(e) => setDraft({ ...draft, config: e.target.value })} spellCheck={false} />
               </Field>
-              {configError && <div className="mt-1 text-[12.5px] text-hot">{configError}</div>}
+              {configError && <div className="mt-1 text-ui-caption-lg text-hot">{configError}</div>}
             </div>
             {moved && changes > 0 && (
               <div className="mt-4 flex flex-wrap items-center gap-2 rounded-card bg-amber/10 px-4 py-2.5 text-[13px] text-ink-2 ring-1 ring-amber/25">
@@ -303,7 +328,7 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
           </Card>
           <Card title="修改记录">
             {history.length ? (
-              <ul className="space-y-3 text-[12.5px]">
+              <ul className="space-y-3 text-ui-caption-lg">
                 {history.map((h, i) => (
                   <li key={i}>
                     <div className="text-ink-2"><span className="font-medium">{h.action}</span> · {h.actor} · {bj(h.created_at)}</div>

@@ -1,12 +1,13 @@
 // IndexNow acknowledges at most 10,000 changed URLs per request. The saved identities describe only
 // accepted notifications, so a failed request, a dry run or a batch boundary cannot lose changes.
 import { config } from "../config.ts";
-import { sql } from "../db.ts";
+import { readPushState, savePushState } from "./discovery-push-state.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { indexSubmissionDenied } from "../modules.ts";
 import { siteUrl } from "../publication/links.ts";
 import { loadDiscoveryEntries } from "../publication/sitemap.ts";
 
+const KEY = "indexnow.watermark";
 const MAX_URLS = 10_000;
 interface State { fingerprints: Record<string, string>; acceptedAt: string }
 
@@ -14,9 +15,10 @@ export async function submitIndexNow(now = new Date()) {
   // Enforce this here as well as in the scheduler: manual/stale jobs must not read or disclose internal URLs.
   if (indexSubmissionDenied()) return { status: "denied" as const, httpStatus: null, urls: 0, more: false, sample: [] as string[] };
   const [state] = await sql<{ value: Partial<State> }[]>`SELECT value FROM settings WHERE key = 'indexnow.watermark'`;
+  const state = await readPushState<Partial<State>>(KEY);
   // A time-only watermark cannot prove what was submitted. The first inventory establishes that
   // baseline in bounded batches; no dual tracking or guessed historical state is kept.
-  const acknowledged = state?.value.fingerprints ?? {};
+  const acknowledged = state?.fingerprints ?? {};
   const current = Object.fromEntries((await loadDiscoveryEntries(now)).map((entry) => [
     entry.loc, sha256(stableJson([entry.revision ?? null, entry.lastmod?.toISOString() ?? null])),
   ]));
@@ -25,7 +27,7 @@ export async function submitIndexNow(now = new Date()) {
   const changes = [...new Set([...Object.keys(acknowledged), ...Object.keys(current)])]
     .filter((loc) => acknowledged[loc] !== current[loc]).sort();
   const sent = changes.slice(0, MAX_URLS);
-  const urls = sent.map(siteUrl);
+  const urls = sent.map((loc) => siteUrl(loc));
   let status: "sent" | "disabled" | "empty" | "failed" = urls.length ? "disabled" : "empty";
   let httpStatus: number | null = null;
   const key = config.indexNowKey;
@@ -45,9 +47,7 @@ export async function submitIndexNow(now = new Date()) {
       if (current[loc] === undefined) delete fingerprints[loc];
       else fingerprints[loc] = current[loc];
     }
-    await sql`INSERT INTO settings (key, value, updated_by)
-      VALUES ('indexnow.watermark', ${sql.json({ fingerprints, acceptedAt: now.toISOString() })}, 'worker')
-      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
+    await savePushState(KEY, { fingerprints, acceptedAt: now.toISOString() });
   }
   return { status, httpStatus, urls: urls.length, more: changes.length > sent.length, sample: urls.slice(0, 3) };
 }

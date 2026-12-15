@@ -11,7 +11,9 @@ export function createRenderErrorHandler(documentRelease: string | null) {
     console.error(error, info);
     if (ACCESS) return; // Internal documents never persist recovery state or reuse a public release.
     const failedUrl = window.location.href;
-    if (isRouteErrorResponse(error) || /^\/admin(?:\/|$)/.test(new URL(failedUrl).pathname)
+    if (isRouteErrorResponse(error)) return;
+    (window as Window & { __aihotReportError?: (err: unknown, phase: string) => void }).__aihotReportError?.(error, "render");
+    if (/^\/admin(?:\/|$)/.test(new URL(failedUrl).pathname)
       || !documentRelease || documentRelease === "dev" || checking) return;
     checking = true;
     try {

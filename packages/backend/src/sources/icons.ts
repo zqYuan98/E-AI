@@ -1,9 +1,10 @@
 // Source icons ("来源图标缓存"): the face a source shows next to its reports and on the hot list.
 // X accounts take the avatar on their latest post; 公众号 the account avatar on their latest article
 // page; sites the best icon their home page declares. A source with none keeps its tinted initial.
+import { forEachConcurrent, guardedFetch, DEFAULT_UA } from "../lib/http-fetch.ts";
 import { sql } from "../db.ts";
-import { guardedFetch, DEFAULT_UA } from "../lib/http-fetch.ts";
 import { produceImage } from "../media/images.ts";
+import { stripJinaPrefix } from "../providers/jina.ts";
 import { sourceOwnsPost } from "./account.ts";
 
 const BATCH = 200;
@@ -20,7 +21,7 @@ async function refreshXAvatars(): Promise<number> {
       SELECT DISTINCT ON (a.source_id) a.source_id, a.x_post->>'avatarUrl' AS avatar
       FROM articles a JOIN sources xs ON xs.id = a.source_id AND xs.kind = 'x_search'
       WHERE a.x_post ? 'avatarUrl'
-        AND ${sourceOwnsPost(sql`xs.config`, sql`a.x_post->>'handle'`)}
+        AND ${sourceOwnsPost(sql`xs.config`, sql`a.x_post`)}
       ORDER BY a.source_id, a.discovered_at DESC
     ) x
     WHERE s.id = x.source_id AND s.icon_url IS DISTINCT FROM x.avatar
@@ -84,7 +85,7 @@ function homeOf(articleUrls: string[], config: Record<string, unknown>): string 
   for (const o of origins) counts.set(o, (counts.get(o) ?? 0) + 1);
   const [top, n] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
   if (top && n >= Math.max(1, origins.length * 0.7)) return top;
-  const configured = String(config.url ?? config.feedUrl ?? "").replace(/^https?:\/\/r\.jina\.ai\//, "");
+  const configured = stripJinaPrefix(String(config.url ?? config.feedUrl ?? ""));
   try {
     return new URL(configured).origin;
   } catch {
@@ -104,9 +105,13 @@ async function findIcon(kind: string, articleUrls: string[], config: Record<stri
     return null;
   }
   const home = homeOf(articleUrls, config);
-  if (!home) return null;
+  return home ? siteIcon(home) : null;
+}
+
+/** The best icon a site's home page declares that the image proxy can show (warming its cache), else null. */
+export async function siteIcon(home: string): Promise<string | null> {
   const p = await page(home);
-  return firstUsable(p ? iconCandidates(p.html, p.url) : [`${home}/favicon.ico`]);
+  return firstUsable(p ? iconCandidates(p.html, p.url) : [new URL("/favicon.ico", home).toString()]);
 }
 
 /** Sites and 公众号 without an icon: a batch per run, looking again after RETRY_DAYS (公众号: MP_RETRY_DAYS). */
@@ -120,12 +125,16 @@ async function findMissingIcons(): Promise<{ checked: number; found: number }> {
     ORDER BY s.icon_checked_at NULLS FIRST, s.id
     LIMIT ${BATCH}`;
   let found = 0;
-  for (const s of due) {
+  let checked = 0;
+  const deadline = Date.now() + 5 * 60_000;
+  await forEachConcurrent(due, 4, async s => {
+    if (Date.now() >= deadline) return;
+    checked++;
     const icon = await findIcon(s.kind, s.urls ?? [], s.config ?? {}).catch(() => null);
     if (icon) found++;
     await sql`UPDATE sources SET icon_url = coalesce(${icon}, icon_url), icon_checked_at = now() WHERE id = ${s.id}`;
-  }
-  return { checked: due.length, found };
+  });
+  return { checked, found };
 }
 
 export async function refreshSourceIcons() {

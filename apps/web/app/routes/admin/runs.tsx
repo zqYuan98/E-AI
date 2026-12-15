@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { SITE } from "@aihot/site";
-import { Link, useFetcher } from "react-router";
+import { useFetcher } from "react-router";
 import { useEffect } from "react";
 import type { Route } from "./+types/runs";
 import type { AdminDeliveryIssue, AdminReceiptIssue, AdminRuns } from "@aihot/contracts/admin";
@@ -9,7 +9,7 @@ import { useAdminAction } from "../../features/admin/action";
 import { bj, duration, num } from "../../features/admin/format";
 import { DELIVERY_STATUS_LABEL, HEALTH_LABEL, RECEIPT_STATUS_LABEL, RUN_STATUS_LABEL, SERVICE_LABEL } from "../../features/admin/labels";
 import { AdminPage, Badge, Button, Card, DataTable, Dot, Empty, Field, Json, ReasonDialog, Select, Stat, Time } from "../../features/admin/ui";
-import { loadParts } from "../../site-modules";
+import { Link } from "../../lib/link";
 
 
 export async function loader({ request }: Route.LoaderArgs) {
@@ -19,8 +19,6 @@ export async function loader({ request }: Route.LoaderArgs) {
 export const meta: Route.MetaFunction = () => [{ title: `运行 · ${SITE.name} 后台` }];
 
 const STATE_LABEL: Record<string, string> = { created: "排队", retry: "等待重试", active: "执行中" };
-
-const PARTS = await loadParts((m) => m.admin?.runs);
 
 export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
   const refresh = useFetcher<typeof loader>();
@@ -61,12 +59,12 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
 
       {r.grouping.waiting > 0 && (
         <Card className="mb-5" title="等待去重确认的精选" right={<span>{num(r.grouping.waiting)} 条等待 · {num(r.grouping.needsAttention)} 条超过 10 分钟</span>} pad={false} scrollable>
-          <p className="px-4 py-3 text-[13px] text-ink-3">这些新闻已达到精选条件，确认是否重复后才会进入精选。最多展示等待最久的 30 条。</p>
+          <p className="px-4 py-3 text-ui-label text-ink-3">这些新闻已达到精选条件，确认是否重复后才会进入精选。最多展示等待最久的 30 条。</p>
           <DataTable dense rows={r.grouping.items} rowKey={(item) => item.articleId} columns={[
             { key: "title", label: "新闻", render: (item) => <Link className="text-accent" to={`/admin/content/${item.articleId}`}>{item.title}</Link> },
             { key: "since", label: "开始等待", render: (item) => <Time at={item.since} /> },
             { key: "recovery", label: "下一步", render: (item) => <Badge tone={item.recovery === "manual" ? "bad" : "warn"}>{item.recovery === "manual" ? "需处理后恢复" : item.recovery === "receipt" ? "等待付费结果自动恢复" : "自动处理中"}</Badge> },
-            { key: "error", label: "原因", render: (item) => <span className="line-clamp-2 text-[12px] text-ink-3">{item.receiptId ? `回执 #${item.receiptId} · ` : ""}{item.error ?? "等待身份确认"}</span> },
+            { key: "error", label: "原因", render: (item) => <span className="line-clamp-2 text-ui-caption text-ink-3">{item.receiptId ? `回执 #${item.receiptId} · ` : ""}{item.error ?? "等待身份确认"}</span> },
           ]} />
         </Card>
       )}
@@ -79,7 +77,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
             rowKey={([name]) => name}
             empty="队列是空的"
             columns={[
-              { key: "n", label: "队列", render: ([name]) => <span className="font-mono text-[12.5px]">{name}</span> },
+              { key: "n", label: "队列", render: ([name]) => <span className="font-mono text-ui-caption-lg">{name}</span> },
               ...(["created", "retry", "active"] as const).map((st) => ({
                 key: st,
                 label: STATE_LABEL[st],
@@ -113,10 +111,10 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
             rows={r.failedJobs}
             rowKey={(j) => j.name}
             columns={[
-              { key: "n", label: "队列", render: (j) => <span className="font-mono text-[12.5px]">{j.name}</span> },
+              { key: "n", label: "队列", render: (j) => <span className="font-mono text-ui-caption-lg">{j.name}</span> },
               { key: "c", label: "失败", align: "right", render: (j) => num(j.failed) },
               { key: "l", label: "最近", render: (j) => <Time at={j.last} /> },
-              { key: "o", label: "最近错误", render: (j) => <span className="line-clamp-2 font-mono text-[11.5px] text-ink-3">{j.last_output}</span> },
+              { key: "o", label: "最近错误", render: (j) => <span className="line-clamp-2 font-mono text-ui-caption-md text-ink-3">{j.last_output}</span> },
             ]}
           />
         </Card>
@@ -134,7 +132,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
               { key: "s", label: "状态", render: (x) => <Badge tone={x.status === "unknown" ? "bad" : "warn"} title={x.status}>{RECEIPT_STATUS_LABEL[x.status] ?? x.status}</Badge> },
               { key: "w", label: "服务", render: (x) => <span className="whitespace-nowrap" title={x.service}>{SERVICE_LABEL[x.service] ?? x.service}{x.model ? ` · ${x.model}` : ""}</span> },
               { key: "p", label: "用途", render: (x) => (x.subject && /^[\w-]{10,}$/.test(x.subject) && x.purpose.includes("analy") ? <Link className="text-accent" to={`/admin/content/${x.subject}`}>{x.purpose}</Link> : x.purpose) },
-              { key: "e", label: "错误", render: (x) => <span className="line-clamp-2 text-[12px] text-ink-3" title={x.error ?? ""}>{x.error}</span> },
+              { key: "e", label: "错误", render: (x) => <span className="line-clamp-2 text-ui-caption text-ink-3" title={x.error ?? ""}>{x.error}</span> },
               { key: "a", label: "", render: (x) => (x.status === "unknown" ? <Button size="sm" onClick={() => setReceipt(x)}>核对</Button> : null) },
             ]}
           />
@@ -168,7 +166,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
               { key: "h", label: "健康", render: (s) => <Badge tone={s.health === "failing" ? "bad" : s.health === "degraded" ? "warn" : "muted"} title={s.health}>{HEALTH_LABEL[s.health] ?? s.health}</Badge> },
               { key: "ok", label: "上次成功", render: (s) => <Time at={s.last_ok_at} /> },
               { key: "nx", label: "应抓", render: (s) => <Time at={s.next_fetch_at} /> },
-              { key: "e", label: "错误", render: (s) => <span className="line-clamp-1 text-[12px] text-ink-3" title={s.last_error ?? ""}>{s.last_error}</span> },
+              { key: "e", label: "错误", render: (s) => <span className="line-clamp-1 text-ui-caption text-ink-3" title={s.last_error ?? ""}>{s.last_error}</span> },
             ]}
           />
         </Card>
@@ -188,7 +186,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
             rowKey={(e) => e.error}
             empty="没有处理失败"
             columns={[
-              { key: "e", label: "错误", render: (e) => <span className="font-mono text-[11.5px] text-ink-2">{e.error}</span> },
+              { key: "e", label: "错误", render: (e) => <span className="font-mono text-ui-caption-md text-ink-2">{e.error}</span> },
               { key: "n", label: "条数", align: "right", render: (e) => num(e.n) },
               { key: "x", label: "示例", render: (e) => <Link className="text-accent" to={`/admin/content/${e.example}`}>查看</Link> },
               { key: "l", label: "最近", render: (e) => <Time at={e.last} /> },
@@ -197,8 +195,6 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
           />
         </Card>
       </div>
-
-      {PARTS.map(({ name, part: Part }) => (r.modules[name] != null ? <Part key={name} data={r.modules[name]} /> : null))}
 
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
         <Card title="任务时间线" pad={false} scrollable>
@@ -236,7 +232,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
 
       {r.processes.length > 0 && (
         <Card className="mt-5" title="进程">
-          <ul className="grid gap-2 text-[13px] sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-2 text-ui-label sm:grid-cols-2 lg:grid-cols-3">
             {r.processes.map((p) => (
               <li key={p.role} className="flex items-center gap-2">
                 <Dot tone={p.alive ? "ok" : "bad"} />

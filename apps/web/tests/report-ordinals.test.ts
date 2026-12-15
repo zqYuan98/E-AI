@@ -4,9 +4,10 @@
 // daily archive counting 400 issues beside a masthead that numbers 405.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import type { ReportDetail, ReportKind, ReportNavigationEntry } from "@aihot/contracts/site";
+import type { ReportDetail, ReportKind, ReportNavigationEntry } from "@aihot/contracts/reports";
+import { ENGLISH } from "@aihot/contracts/english";
 import { isoWeekLabel } from "@aihot/contracts/time";
-import { issueNumber, periodGrid } from "../app/features/report/format.ts";
+import { archiveGroups, dailyWindowLabel, neighbourLabel, periodGrid, recentIssues } from "../app/features/report/format.ts";
 import { fakeApi, startWebServer, type WebServer } from "./web-server.ts";
 
 const kinds: ReportKind[] = ["daily", "weekly", "monthly"];
@@ -18,16 +19,19 @@ const keys = Object.fromEntries(kinds.map((kind) => [kind, Array.from({ length: 
 /** The navigation as the api sends it: the newest 400 issues, each with its number in the whole series. */
 const index = (kind: ReportKind): ReportNavigationEntry[] => keys[kind].map((key, i) => ({ key, issueNumber: i + 1, title: `第${i + 1}期` })).reverse().slice(0, 400);
 function report(kind: ReportKind, key: string): ReportDetail {
+  const dailyWindow = kind === "daily"
+    ? { windowStart: new Date(Date.parse(`${key}T08:00:00+08:00`) - 86_400_000).toISOString(), windowEnd: new Date(Date.parse(`${key}T08:00:00+08:00`)).toISOString() }
+    : {};
   return {
-    kind, key, issueNumber: keys[kind].indexOf(key) + 1, title: "测试刊物", generatedAt: "2020-01-02T00:00:00Z",
-    lead: null, leadItemId: null, overview: null, highlights: [], sections: [], flashes: [], cover: null, metrics: {}, readingMinutes: 1, prev: null, next: null,
+    kind, key, issueNumber: keys[kind].indexOf(key) + 1, title: "测试刊物", generatedAt: "2020-01-02T00:00:00Z", ...dailyWindow,
+    lead: null, leadItemId: null, overview: null, highlights: [], sections: [], flashes: [], cover: null, metrics: {}, readingMinutes: 1, prev: null, next: null, mentions: [],
   };
 }
 let web: WebServer;
 const api = fakeApi((url) => {
   const path = url.pathname;
-  if (path === "/api/site/reports/daily") return { kind: "daily", items: index("daily").map((entry) => ({ ...entry, count: 1 })) };
-  const match = /^\/api\/site\/reports\/(daily|weekly|monthly)\/(.+)$/.exec(path);
+  if (/^\/api\/site(?:\/en)?\/reports\/daily$/.test(path)) return { kind: "daily", items: index("daily").map((entry) => ({ ...entry, count: 1 })) };
+  const match = /^\/api\/site(?:\/en)?\/reports\/(daily|weekly|monthly)\/(.+)$/.exec(path);
   if (match) {
     const kind = match[1] as ReportKind;
     const key = match[2]!;
@@ -72,7 +76,6 @@ for (const kind of kinds) {
     assert.match(current.label, /第 1 期/);
     const unlisted = cells.find((cell) => cell.key === keys[kind][1])!;
     assert.doesNotMatch(unlisted.label, /第 \d+ 期/, "an issue the navigation does not list gets no number");
-    assert.equal(issueNumber(index(kind), keys[kind].at(-1)!), 405);
     const stale = periodGrid(kind, first, [{ key: first, issueNumber: 9 }], 10);
     assert.match(stale.cells.find((cell) => cell.key === first)!.label, /第 10 期/, "the report's own number wins over an older navigation");
   });
@@ -82,4 +85,49 @@ test("the daily archive counts every issue, as the masthead numbers them", async
   const response = await fetch(`${web.origin}/daily/archive`);
   assert.equal(response.status, 200, web.logs());
   assert.match(masthead(await response.text()), /共\s*405\s*期/);
+});
+
+// On 2 January 2027 the chip for the 31 December issue read "12月31日" and the 1 January issue's "前一日"
+// link "前一日 · 12月31日": both read as 2027's (KKKKhazix/AIHOT#274).
+test("a day of another Beijing year carries its year in the phone chip and the prev/next links", () => {
+  const days = ["2027-01-02", "2027-01-01", "2026-12-31"].map((key, i) => ({ key, issueNumber: 402 - i }));
+  const chips = recentIssues("daily", archiveGroups("daily", days, "zh"), "2027-01-02", "zh");
+  assert.deepEqual(chips.map((c) => c.label), ["今天", "1月1日", "2026年12月31日"]);
+  const endOfYear = Date.parse("2026-12-31T23:30:00+08:00");
+  assert.equal(neighbourLabel("daily", "2026-12-30", "prev", endOfYear), "前一日 · 12月30日");
+  assert.equal(neighbourLabel("daily", "2027-01-01", "prev", endOfYear), "前一日 · 2027年1月1日");
+  const newYear = Date.parse("2027-01-01T08:00:00+08:00");
+  assert.equal(neighbourLabel("daily", "2026-12-31", "prev", newYear), "前一日 · 2026年12月31日");
+  assert.equal(neighbourLabel("daily", "2027-01-02", "next", newYear), "后一日 · 1月2日");
+});
+
+test("daily masthead displays the Beijing coverage window in Chinese and English, including across years", async () => {
+  assert.equal(
+    dailyWindowLabel("2026-12-07T00:00:00.000Z", "2026-12-08T00:00:00.000Z", "zh"),
+    "收录 12月7日 08:00 — 12月8日 08:00",
+  );
+  assert.equal(
+    dailyWindowLabel("2026-12-07T00:00:00.000Z", "2026-12-08T00:00:00.000Z", "en"),
+    "Covers Dec 7, 08:00 – Dec 8, 08:00 (GMT+8)",
+  );
+  assert.equal(
+    dailyWindowLabel("2026-12-31T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "zh"),
+    "收录 2026年12月31日 08:00 — 1月1日 08:00",
+  );
+  assert.equal(
+    dailyWindowLabel("2026-12-31T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "en"),
+    "Covers Dec 31, 2026, 08:00 – Jan 1, 08:00 (GMT+8)",
+  );
+  const first = keys.daily[0]!; // 2020-01-06
+  const zhRes = await fetch(`${web.origin}/daily/${first}`);
+  assert.equal(zhRes.status, 200, web.logs());
+  assert.match(masthead(await zhRes.text()), /收录 1月5日 08:00 — 1月6日 08:00/);
+  if (ENGLISH !== null) {
+    const enRes = await fetch(`${web.origin}/en/daily/${first}`);
+    assert.equal(enRes.status, 200, web.logs());
+    assert.match(masthead(await enRes.text()), /Covers Jan 5, 08:00 – Jan 6, 08:00 \(GMT\+8\)/);
+  }
+  const weeklyRes = await fetch(`${web.origin}/weekly/${keys.weekly[0]!}`);
+  assert.equal(weeklyRes.status, 200, web.logs());
+  assert.doesNotMatch(masthead(await weeklyRes.text()), /收录/);
 });

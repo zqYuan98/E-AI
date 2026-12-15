@@ -1,13 +1,52 @@
 // Publication rules. Each rule is defined once here and used by every exit.
-import { serverModules } from '../modules.ts';
+import { sql } from '../db.ts';
+import { editorialPolicy, serverModules, type ServerModule } from '../modules.ts';
+
+interface IndependentSources {
+  ids: string[];
+  set: Set<string>;
+  originals: Map<string, string>;
+  echoes: Map<string, string[]>;
+}
+
+const independent = new WeakMap<readonly ServerModule[], IndependentSources>();
+const noEchoes: string[] = [];
+
+function independentSources(): IndependentSources {
+  const modules = serverModules();
+  const cached = independent.get(modules);
+  if (cached) return cached;
+  const set = new Set(modules.flatMap(m => m.independentSelectedSources ?? []));
+  const originals = new Map<string, string>();
+  const echoes = new Map<string, string[]>();
+  for (const m of modules) {
+    for (const [echo, source] of Object.entries(m.independentSelectedEchoes ?? {})) {
+      if (!originals.has(echo) && source) originals.set(echo, source);
+      const list = echoes.get(source);
+      if (list) list.push(echo);
+      else echoes.set(source, [echo]);
+    }
+  }
+  const result = { ids: [...set], set, originals, echoes };
+  independent.set(modules, result);
+  return result;
+}
 
 /** Presentation exceptions never alter scoring, selection eligibility or fact membership. */
 export function independentSelectedSources(): string[] {
-  return [...new Set(serverModules().flatMap(m => m.independentSelectedSources ?? []))];
+  return independentSources().ids;
 }
 
 export function isIndependentSelectedSource(sourceId: string): boolean {
-  return independentSelectedSources().includes(sourceId);
+  return independentSources().set.has(sourceId);
+}
+
+export function independentOfEcho(sourceId: string): string | null {
+  return independentSources().originals.get(sourceId) ?? null;
+}
+
+export function echoesOfIndependent(sourceId: string): string[] {
+  return independentSources().echoes.get(sourceId) ?? noEchoes;
 }
 
 export interface SourceFacts {
@@ -16,7 +55,6 @@ export interface SourceFacts {
   kind: string;
   tier: string;
   participation_mode: string;
-  first_party: boolean;
   site_fulltext: boolean;
   syndicate_fulltext: boolean;
 }
@@ -45,6 +83,24 @@ export function hasItemPage(p: { visibility: string; sourceMode: string }): bool
   return p.visibility !== "withdrawn" && p.sourceMode === "editorial";
 }
 
+/**
+ * Whether an article without a public page (`!hasItemPage`) is a confirmed withdrawal or isolated source
+ * (HTTP 410 Gone) rather than hot_signal material or an unanalysed editorial item awaiting first review
+ * (HTTP 404 Not Found).
+ */
+export function isConfirmedWithdrawnItem(p: {
+  visibility: string;
+  sourceMode: string;
+  analysisId: number | null;
+  hasWithdrawnOverride: boolean;
+  title: string;
+}): boolean {
+  if (p.sourceMode === "isolated") return true;
+  if (p.sourceMode !== "editorial") return false;
+  if (p.visibility !== "withdrawn") return false;
+  return p.analysisId !== null || p.hasWithdrawnOverride || p.title.trim().length > 0;
+}
+
 /** Selected: pool eligible, judged selected, and the source tier may enter the selection. */
 export function isSelectable(eligible: boolean, judgedSelected: boolean | null, tier: string): boolean {
   return eligible && judgedSelected === true && tier !== "EXCLUDE_MP";
@@ -71,6 +127,31 @@ export function isIndexable(p: { visibility: string; sourceMode: string; hasSumm
   return p.visibility === "public" && hasItemPage(p) && p.hasSummary && p.seoExcludedAt === null && (p.selected || p.seoIndexedAt !== null);
 }
 
+/** Whether an unanalysed revision of an editorial article must withhold raw text and media until reviewed. */
+export function isAwaitingReview(input: { participationMode: string; revision: number; analysisRevision?: number | null }): boolean {
+  return Boolean(editorialPolicy().reviewAnalysis)
+    && input.participationMode === "editorial"
+    && (input.analysisRevision == null || input.analysisRevision < input.revision);
+}
+
+/** Whether an article's original text and media are withheld by pending review, unreviewed summary-only X scope, override, analysis verdict, or prior publication state. */
+export function isOriginalSuppressed(input: {
+  awaitingReview: boolean;
+  channel?: "x" | "news";
+  override?: { fields?: Record<string, unknown> } | null;
+  analysis?: { output?: Record<string, any> | null } | null;
+  publishedSuppressOriginal?: boolean;
+}): boolean {
+  if (input.awaitingReview) return true;
+  // Low-score X posts skip vision and >36K middle-chunk checks; a persisted suppressOriginal=false
+  // override from an earlier revision must never expose unreviewed post text or media.
+  if (input.channel === "x" && input.analysis?.output?.summaryOnly === true) return true;
+  const ov = input.override?.fields?.suppressOriginal;
+  if (typeof ov === "boolean") return ov;
+  if (input.analysis) return input.analysis.output?.suppressOriginal === true;
+  return input.publishedSuppressOriginal === true;
+}
+
 /** Display tags exclude internal entity markers. */
 export function displayTags(tags: string[]): string[] {
   return tags.filter((t) => !t.startsWith("entity:"));
@@ -90,3 +171,10 @@ export function publicSourceName(name: string): string {
   const x = /^X[:：]\s*(.*?)\s*(?:\(@[^)]*\))?\s*$/.exec(bare);
   return (x ? x[1]! : bare).replace(/\s+/g, " ").trim() || /@\w+/.exec(name)?.[0] || name.trim();
 }
+
+/** SQL counterpart of publicSourceName for revision hashing (strips editor notes and X handle suffixes). */
+export const publicSourceNameSql = (col: ReturnType<typeof sql> = sql`s.name`) => sql`coalesce(
+  nullif(btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(${col}, '（[^（）]*）', ' ', 'g'), '（[^（）]*）', ' ', 'g'), '（[^（）]*）', ' ', 'g'), '（[^（）]*）', ' ', 'g'), '^X[:：]\\s*(.*?)\\s*(?:\\(@[^)]*\\))?\\s*$', '\\1'), '\\s+', ' ', 'g')), ''),
+  substring(${col} from '@\\w+'),
+  btrim(${col})
+)`;

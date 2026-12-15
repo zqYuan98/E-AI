@@ -16,8 +16,7 @@ export const sql = postgres(config.databaseUrl, {
   connect_timeout: 10,
   onnotice: () => {},
   // Prepared statements keep PostgreSQL's plan cache: planning a detail read took longer than running
-  // it. Searches plan every execution instead (withCustomPlans). JIT compilation costs more than
-  // these short queries ever run.
+  // it. JIT compilation costs more than these short queries ever run.
   connection: { jit: "off" },
   types: {
     int8: numberType(20),
@@ -25,21 +24,19 @@ export const sql = postgres(config.databaseUrl, {
   },
 });
 
+/** Tighten per-session PostgreSQL timeouts before the process opens its first connection. */
+export function setDbSessionTimeouts(params: {
+  statementTimeoutMs?: number;
+  idleInTransactionTimeoutMs?: number;
+}): void {
+  const conn = sql.options.connection as Record<string, string | number | undefined>;
+  if (params.statementTimeoutMs !== undefined) conn.statement_timeout = params.statementTimeoutMs;
+  if (params.idleInTransactionTimeoutMs !== undefined) conn.idle_in_transaction_session_timeout = params.idleInTransactionTimeoutMs;
+}
+
 export type Sql = typeof sql;
 export type Tx = postgres.TransactionSql;
 export type Db = Sql | Tx;
-
-/**
- * Runs queries with plans made for their actual values. A cached generic plan cannot tell a
- * two-character search term (no usable trigram) from a longer one and would scan the whole trigram
- * index, so every search goes through here.
- */
-export function withCustomPlans<T>(fn: (db: Tx) => Promise<T>): Promise<T> {
-  return sql.begin(async (tx) => {
-    await tx`SET LOCAL plan_cache_mode = force_custom_plan`;
-    return fn(tx);
-  }) as Promise<T>;
-}
 
 export async function closeDb(): Promise<void> {
   await sql.end({ timeout: 5 });
@@ -50,4 +47,14 @@ export function one<T>(rows: readonly T[]): T {
   const row = rows[0];
   if (row === undefined) throw new Error("expected one row");
   return row;
+}
+
+/** Run one bounded statement per transaction until its last partial batch. */
+export async function inBatches(size: number, run: (limit: number) => PromiseLike<{ count: number }>): Promise<number> {
+  let total = 0;
+  for (;;) {
+    const { count } = await run(size);
+    total += count;
+    if (count < size) return total;
+  }
 }

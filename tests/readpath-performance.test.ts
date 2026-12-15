@@ -2,9 +2,14 @@
 // conditional reads, on a disposable database through the real HTTP handlers and SQL.
 import { tag } from './setup.ts';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { config } from '@aihot/backend/config';
 import { closeDb, sql } from '@aihot/backend/db';
+import { sha256 } from '@aihot/backend/lib/ids';
 import { loadPool } from '@aihot/backend/publication/pool';
+import { publishArticle } from '@aihot/backend/publication/publish';
+import { getDiskBuildCountForTest, refreshDiskSearchIndex, resetSearchIndexForTest, searchV1Ids, setFullXorMaxPubsForTest } from '@aihot/backend/publication/search-index';
 import { v1Items } from '@aihot/backend/publication/v1';
 import { itemFeed } from '@aihot/backend/publication/feeds';
 import { listReports } from '@aihot/backend/publication/reports';
@@ -116,8 +121,8 @@ test('report directories skip a withdrawn lead for the next citation, including 
     { label: 'second', items: [{ itemId: `${T}-historical`, title: 'Historical fallback' }, { itemId: id(2), title: 'Third item' }] },
   ] };
   const key = `2097-12-${String(1 + Math.floor(Math.random() * 28)).padStart(2, '0')}`;
-  await sql`INSERT INTO reports (kind, key, window_start, window_end, content, generated_at, origin)
-    VALUES ('daily', ${key}, ${now}, ${now}, ${sql.json(content)}, ${now}, 'manual')`;
+  await sql`INSERT INTO reports (kind, key, window_start, window_end, content, generated_at)
+    VALUES ('daily', ${key}, ${now}, ${now}, ${sql.json(content)}, ${now})`;
   const entry = (await listReports('daily')).find((r) => r.key === key)!;
   assert.deepEqual([entry.title, entry.count], ['Historical fallback', 3]);
   const full = (await app.inject({ method: 'GET', url: '/api/site/reports/daily' })).json().items;
@@ -131,7 +136,6 @@ test('unchanged pool and timeline revalidate with 304 while a content change ret
   for (const path of [`/api/site/pool?tag=${T}`, `/api/site/timeline?tag=${T}`]) {
     const first = await app.inject({ method: 'GET', url: path });
     assert.equal(first.statusCode, 200, path);
-    await new Promise((resolve) => setTimeout(resolve, 3));
     const same = await app.inject({ method: 'GET', url: path, headers: { 'if-none-match': String(first.headers.etag) } });
     assert.equal(same.statusCode, 304, path);
     assert.equal(same.body, '');
@@ -139,4 +143,143 @@ test('unchanged pool and timeline revalidate with 304 while a content change ret
     const changed = await app.inject({ method: 'GET', url: path, headers: { 'if-none-match': String(first.headers.etag) } });
     assert.equal(changed.statusCode, 200, path);
   }
+});
+
+test('in-memory search tracks body-only pool_search updates, out-of-order timestamps, revocations and withdrawals on the production watermark path', async () => {
+  const wmSource = `test-wm-${T}`;
+  const artId = `${T}-watermark`;
+  await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, site_fulltext, next_fetch_at)
+    VALUES (${wmSource}, 'Watermark fixture', 'rss', 'T1', 'editorial', true, '2100-01-01')`;
+  await sql`INSERT INTO articles (id, source_id, identity_key, url, title, discovered_at, timeline_at, published_at, body_status, body_text, grouping_status, language)
+    VALUES (${artId}, ${wmSource}, ${artId}, ${`https://example.org/${artId}`}, 'Watermark report', ${now}, ${now}, ${now}, 'ok', 'initial body', 'complete', 'en')`;
+  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected)
+    VALUES (${artId}, 1, 'rule', 'pass', 'ai-models', '水印测试标题', '水印测试摘要', 80, false)`;
+  await publishArticle(artId);
+
+  setFullXorMaxPubsForTest(0);
+  try {
+    const token = `bodydelta_${tag()}`;
+    assert.equal((await loadPool({ ...filters, tag: null, tab: 'relevance', q: token, now })).total, 0);
+
+    // Exercise publishArticleTx updating pool_search.body alone while publications columns stay identical.
+    await sql`UPDATE articles SET body_text = ${`initial body ${token}`} WHERE id = ${artId}`;
+    await publishArticle(artId);
+    const afterAdd = await loadPool({ ...filters, tag: null, tab: 'relevance', q: token, now });
+    assert.deepEqual(afterAdd.items.map((i) => i.id), [artId]);
+    assert.equal((await v1Items({ mode: 'all', window: '7d', by: 'timeline', category: null, q: token, limit: 10, cursor: null }, now)).items[0]?.id, artId);
+
+    // A publication transaction that commits after a later one still has an older updated_at.
+    const olderToken = `oldercommit_${tag()}`;
+    const olderQuery = { ...filters, tag: null, tab: 'relevance' as const, q: olderToken, now };
+    await sql.begin(async tx => {
+      await tx`UPDATE publications SET title = title || ' ' || ${olderToken}, search_text = search_text || ' ' || ${olderToken}, updated_at = now() WHERE article_id = ${artId}`;
+      await tx`UPDATE pool_search SET direct = direct || ' ' || ${olderToken} WHERE article_id = ${artId}`;
+      await sql`UPDATE publications SET updated_at = now() WHERE article_id = ${id(2)}`;
+      assert.equal((await loadPool(olderQuery)).total, 0, 'the later writer has committed while the older writer is still open');
+    });
+    assert.deepEqual((await loadPool(olderQuery)).items.map((i) => i.id), [artId]);
+
+    // Unconditional updated_at index catches eligible=true -> false revocation.
+    await sql`UPDATE publications SET eligible = false, selected = false, updated_at = now() WHERE article_id = ${artId}`;
+    assert.equal((await loadPool({ ...filters, tag: null, tab: 'relevance', q: token, now })).total, 0);
+
+    // An old, original-restricted article stays in the restricted set as it is withdrawn and restored.
+    // Warm after aging it out of the recent window so neither change can be found there.
+    await sql`UPDATE publications SET eligible = true, suppress_original = true, body_mode = 'summary',
+      title = title || ' ' || ${token}, search_text = search_text || ' ' || ${token},
+      updated_at = now() - interval '1 day' WHERE article_id = ${artId}`;
+    await sql`UPDATE pool_search SET direct = direct || ' ' || ${token} WHERE article_id = ${artId}`;
+    const readMatches = async () => {
+      const input = { ...filters, tag: null, q: token, now };
+      const [byRelevance, byTime, api] = await Promise.all([
+        loadPool({ ...input, tab: 'relevance' }),
+        loadPool({ ...input, tab: 'time' }),
+        searchV1Ids(sql, {
+          mode: 'all', by: 'timeline', category: null, terms: [token],
+          windowStartMs: +now - 86_400_000, nowMs: +now, after: null, limit: 10,
+        }),
+      ]);
+      return [byRelevance.total, byTime.total, api];
+    };
+    assert.deepEqual(await readMatches(), [1, 1, [artId]]);
+    try {
+      await sql`UPDATE publications SET visibility = 'withdrawn' WHERE article_id = ${artId}`;
+      assert.deepEqual(await readMatches(), [0, 0, []], 'a withdrawn article contributes no matches to any search');
+      await sql`UPDATE publications SET visibility = 'public' WHERE article_id = ${artId}`;
+      assert.deepEqual(await readMatches(), [1, 1, [artId]], 'restoring a restricted article restores its searchable summary');
+    } finally {
+      await sql`UPDATE publications SET visibility = 'public', suppress_original = false, body_mode = 'full', updated_at = now() WHERE article_id = ${artId}`;
+    }
+  } finally {
+    setFullXorMaxPubsForTest(5_000);
+  }
+});
+
+test('worker disk index refresh throttles within cooldown, skips zero-change snapshots, and rebuilds at threshold or after cooldown', async () => {
+  const first = await refreshDiskSearchIndex({ force: true });
+  assert.equal(first.rebuilt, true);
+  assert.ok(first.docs >= 2108);
+
+  // An unrelated DB commit advances PG snapshot while search data stays unchanged: never rebuild even far past cooldown.
+  await sql`INSERT INTO settings (key, value, updated_by) VALUES (${`search-noop-${T}`}, '{}'::jsonb, 'test')
+            ON CONFLICT (key) DO UPDATE SET updated_at = now()`;
+  const zeroChangePastCooldown = await refreshDiskSearchIndex({ minIntervalMs: 60_000, nowMs: Date.now() + 3_600_000 });
+  assert.equal(zeroChangePastCooldown.rebuilt, false, 'zero-change snapshots never rewrite the disk index after cooldown');
+
+  // A small change inside cooldown is skipped on disk (API serves it via bounded delta overlay).
+  const token1 = `diskcool_${tag()}`;
+  await sql`UPDATE publications SET title = title || ' ' || ${token1}, search_text = search_text || ' ' || ${token1}, updated_at = now() WHERE article_id = ${id(5)}`;
+  await sql`UPDATE pool_search SET direct = direct || ' ' || ${token1} WHERE article_id = ${id(5)}`;
+  const throttled = await refreshDiskSearchIndex({ minIntervalMs: 15 * 60_000, maxPendingChanges: 200 });
+  assert.equal(throttled.rebuilt, false, 'small changes inside cooldown skip full disk rebuild');
+  assert.deepEqual((await loadPool({ ...filters, tag: null, tab: 'time', q: token1, now })).items.map((i) => i.id), [id(5)]);
+
+  // Reaching maxPendingChanges forces an early disk rebuild even inside cooldown.
+  const token2 = `diskthresh_${tag()}`;
+  await sql`UPDATE publications SET title = title || ' ' || ${token2}, search_text = search_text || ' ' || ${token2}, updated_at = now() WHERE article_id = ${id(6)}`;
+  await sql`UPDATE pool_search SET direct = direct || ' ' || ${token2} WHERE article_id = ${id(6)}`;
+  const atThreshold = await refreshDiskSearchIndex({ minIntervalMs: 15 * 60_000, maxPendingChanges: 2 });
+  assert.equal(atThreshold.rebuilt, true, 'hitting pending change threshold triggers disk rebuild inside cooldown');
+  assert.deepEqual((await loadPool({ ...filters, tag: null, tab: 'time', q: token2, now })).items.map((i) => i.id), [id(6)]);
+
+  // A small change after cooldown elapses triggers a normal disk rebuild.
+  const token3 = `diskafter_${tag()}`;
+  await sql`UPDATE publications SET title = title || ' ' || ${token3}, search_text = search_text || ' ' || ${token3}, updated_at = now() WHERE article_id = ${id(7)}`;
+  await sql`UPDATE pool_search SET direct = direct || ' ' || ${token3} WHERE article_id = ${id(7)}`;
+  const afterCooldown = await refreshDiskSearchIndex({ minIntervalMs: 15 * 60_000, maxPendingChanges: 200, nowMs: Date.now() + 16 * 60_000 });
+  assert.equal(afterCooldown.rebuilt, true, 'changes after cooldown elapses trigger disk rebuild');
+  assert.deepEqual((await loadPool({ ...filters, tag: null, tab: 'time', q: token3, now })).items.map((i) => i.id), [id(7)]);
+
+  // PostgreSQL advisory xact lock: a concurrent connection holding the build lock causes background refresh to skip,
+  // and concurrent cold start (worker refresh + API read) builds current.sqlite strictly once.
+  const indexPath = path.join(config.dataDir, 'search-index', sha256(config.databaseUrl).slice(0, 16), 'current.sqlite');
+  const lockKey = `search-index:disk-build:${indexPath}`;
+  let releaseHolder!: () => void;
+  const holderReleased = new Promise<void>((r) => { releaseHolder = r; });
+  let lockAcquired!: () => void;
+  const holderReady = new Promise<void>((r) => { lockAcquired = r; });
+  const holderTx = sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+    lockAcquired();
+    await holderReleased;
+  });
+  await holderReady;
+  try {
+    const buildsBeforeSkip = getDiskBuildCountForTest();
+    const skippedWhileLocked = await refreshDiskSearchIndex();
+    assert.equal(skippedWhileLocked.rebuilt, false, 'active PG advisory build lock prevents duplicate background builds');
+    assert.equal(getDiskBuildCountForTest(), buildsBeforeSkip, 'no disk build runs while another connection holds the lock');
+  } finally {
+    releaseHolder();
+    await holderTx;
+  }
+
+  resetSearchIndexForTest();
+  const buildsBeforeCold = getDiskBuildCountForTest();
+  const [, coldSearch] = await Promise.all([
+    refreshDiskSearchIndex(),
+    loadPool({ ...filters, tag: null, tab: 'time', q: token3, now }),
+  ]);
+  assert.deepEqual(coldSearch.items.map((i) => i.id), [id(7)]);
+  assert.equal(getDiskBuildCountForTest() - buildsBeforeCold, 1, 'concurrent cold start serializes into strictly one disk build');
 });

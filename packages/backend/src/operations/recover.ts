@@ -6,23 +6,26 @@
 // A primary already handed to a backup is retained for billing; only the backup may need recovery.
 import { audit, Conflict } from "../audit.ts";
 import { sql } from "../db.ts";
+import { invalidateEnglishIdleMark } from "../editorial/english.ts";
 import { resumeAfterRelease } from "../jobs/content.ts";
 import { sweepUngrouped } from "../jobs/events.ts";
 import { retryReleasedReceiptJobs } from "../jobs/queue.ts";
+import { closeInterruptedRuns } from "../jobs/runs.ts";
 import { markStaleDeliveries } from "../notify/deliver.ts";
-import { awaitingRelease, markStalePendingReceipts, releaseUnknownReceipt } from "../providers/receipts.ts";
+import { AUTO_RELEASE_NOTE, alreadyAutoReleased, awaitingRelease, markStalePendingReceipts, releaseUnknownReceipt } from "../providers/receipts.ts";
 
 const AUTO_RELEASE_AFTER_MS = 30 * 60_000;
-export const AUTO_RELEASE_NOTE = "自动放行：结果未知超过 30 分钟，未核对是否计费";
 
-async function release(id: number, error: string, actor: string, note: string, billed: boolean | null) {
-  return sql.begin(async (tx) => {
-    const receipt = await releaseUnknownReceipt(tx, id, error);
+async function release(id: number, error: string, actor: string, note: string, billed: boolean | null, autoReleased = false) {
+  const released = await sql.begin(async (tx) => {
+    const receipt = await releaseUnknownReceipt(tx, id, error, { autoReleased });
     if (!receipt) return null;
     const requeued = await resumeAfterRelease(receipt, tx);
     await audit(actor, "receipt.release", `receipt:${id}`, note, { status: "unknown" }, { status: "failed", billed, requeued }, { db: tx });
     return { id, status: "failed", subject: receipt.subject, purpose: receipt.purpose, requeued };
   });
+  if (released) invalidateEnglishIdleMark();
+  return released;
 }
 
 /** Record verified billing, or explicitly unknown billing for an authorized manual recovery. */
@@ -46,12 +49,12 @@ export async function autoReleaseUnknownReceipts(now = Date.now()) {
   const rows = await sql<{ id: number }[]>`
     SELECT r.id FROM receipts r
     WHERE ${awaitingRelease(sql`r`)} AND r.updated_at < ${new Date(now - AUTO_RELEASE_AFTER_MS)}
-      AND NOT EXISTS (SELECT 1 FROM receipt_attempts a WHERE a.receipt_id = r.id AND a.error LIKE ${AUTO_RELEASE_NOTE + "%"})
+      AND NOT ${alreadyAutoReleased}
     ORDER BY r.id LIMIT 200`;
   let released = 0;
   let requeued = 0;
   for (const r of rows) {
-    const done = await release(r.id, AUTO_RELEASE_NOTE, "ops.recover", "结果未知，自动放行一次", null);
+    const done = await release(r.id, AUTO_RELEASE_NOTE, "ops.recover", "结果未知，自动放行一次", null, true);
     if (done) released += 1;
     if (done?.requeued) requeued += 1;
   }
@@ -60,5 +63,5 @@ export async function autoReleaseUnknownReceipts(now = Date.now()) {
 
 /** ops.recover, every 10 minutes. */
 export async function recoverStaleWork() {
-  return { receipts: await markStalePendingReceipts(), released: await autoReleaseUnknownReceipts(), jobs: await retryReleasedReceiptJobs(), grouping: await sweepUngrouped(), deliveries: await markStaleDeliveries() };
+  return { runs: await closeInterruptedRuns(), receipts: await markStalePendingReceipts(), released: await autoReleaseUnknownReceipts(), jobs: await retryReleasedReceiptJobs(), grouping: await sweepUngrouped(), deliveries: await markStaleDeliveries() };
 }

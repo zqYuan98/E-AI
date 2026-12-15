@@ -2,7 +2,7 @@
 // Every route goes through adminHandler (session + CSRF); manual changes are audited in the modules.
 import { readFile } from "node:fs/promises";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import type { AdminSourceUpdate } from "@aihot/contracts/admin";
+import type { AdminMe, AdminSourceUpdate } from "@aihot/contracts/admin";
 import { actorOf } from "@aihot/backend/admin/auth";
 import { navCounts } from "@aihot/backend/admin/navigation";
 import { listAudit } from "@aihot/backend/audit";
@@ -19,17 +19,16 @@ import { replaceContactQr, setTargetEnabled, settingsOverview, updateBudget } fr
 import { setRunSwitch } from "@aihot/backend/operations/switches";
 import { checkEmbedding, saveEmbedding } from "@aihot/backend/admin/embedding";
 import { createSource, fetchNow, listSources, previewSource, previewStoredSource, sourceDetail, updateSource } from "@aihot/backend/admin/sources";
-import { sendProblem } from "../http/respond.ts";
+import { clampedInt, sendProblem } from "../http/respond.ts";
 import { adminHandler } from "./admin-auth.ts";
 
-// What every admin route reads its request with (the modules' admin routes too).
 type Q = Record<string, string | undefined>;
-export const q = (req: FastifyRequest) => req.query as Q;
-export const body = <T = Record<string, unknown>>(req: FastifyRequest) => (req.body ?? {}) as T;
-export const param = (req: FastifyRequest, name: string) => (req.params as Record<string, string>)[name]!;
+const q = (req: FastifyRequest) => req.query as Q;
+const body = <T = Record<string, unknown>>(req: FastifyRequest) => (req.body ?? {}) as T;
+const param = (req: FastifyRequest, name: string) => (req.params as Record<string, string>)[name]!;
 const notFound = (req: FastifyRequest, reply: FastifyReply) => sendProblem(req, reply, { status: 404, code: "not_found", detail: "Not found." });
-export const orNotFound = <T>(req: FastifyRequest, reply: FastifyReply, value: T | null) => (value === null || value === undefined ? notFound(req, reply) : value);
-export const page = (req: FastifyRequest) => Math.max(1, Number(q(req).page) || 1);
+const orNotFound = <T>(req: FastifyRequest, reply: FastifyReply, value: T | null) => (value === null || value === undefined ? notFound(req, reply) : value);
+const page = (req: FastifyRequest) => clampedInt(q(req).page, 1, 10_000, 1);
 
 function decodeImage(dataUrl: unknown): Buffer {
   const m = /^data:image\/(png|jpeg|webp);base64,(.+)$/s.exec(String(dataUrl ?? ""));
@@ -38,10 +37,13 @@ function decodeImage(dataUrl: unknown): Buffer {
 }
 
 export function registerAdmin(app: FastifyInstance) {
+  // Who is signed in, and the CSRF token the admin pages send with their writes.
+  app.get("/api/admin/me", adminHandler(async (_req, _reply, admin): Promise<AdminMe> => ({ name: admin.name, csrf: admin.csrf, dev: admin.dev })));
+
   // Sources
   app.get("/api/admin/sources", adminHandler(async (req) => {
     const f = q(req);
-    return listSources({ q: f.q, kind: f.kind, health: f.health, mode: f.mode, enabled: f.enabled as "true" | "false" | undefined, page: page(req) });
+    return listSources({ q: f.q, kind: f.kind, health: f.health, mode: f.mode, use: f.use, enabled: f.enabled as "true" | "false" | undefined, page: page(req) });
   }));
   app.post("/api/admin/sources", adminHandler(async (req, _reply, admin) => createSource(body(req), actorOf(admin))));
   app.post("/api/admin/sources/preview", adminHandler(async (req) => previewSource(body(req) as never)));
@@ -71,7 +73,10 @@ export function registerAdmin(app: FastifyInstance) {
   }));
 
   // Feedback
-  app.get("/api/admin/feedback", adminHandler(async (req) => listFeedback({ status: q(req).status, q: q(req).q, page: page(req) })));
+  app.get("/api/admin/feedback", adminHandler(async (req) => {
+    const f = q(req);
+    return listFeedback({ status: f.status, kind: f.kind, idea: f.idea, q: f.q, page: page(req) });
+  }));
   app.patch("/api/admin/feedback/:id", adminHandler(async (req, reply, admin) => orNotFound(req, reply, await updateFeedback(Number(param(req, "id")), body(req) as never, actorOf(admin)))));
   app.post("/api/admin/feedback/:id/erase", adminHandler(async (req, reply, admin) => orNotFound(req, reply, await eraseFeedback(Number(param(req, "id")), String(body(req).reason ?? ""), actorOf(admin)))));
   app.get("/api/admin/feedback/:id/screenshot", adminHandler(async (req, reply) => {
@@ -121,7 +126,7 @@ export function registerAdmin(app: FastifyInstance) {
 
 
   // Models and evaluation
-  app.get("/api/admin/models", adminHandler(async (req) => modelsOverview(Math.min(90, Number(q(req).days) || 7))));
+  app.get("/api/admin/models", adminHandler(async (req) => modelsOverview(clampedInt(q(req).days, 1, 90, 7))));
   app.post("/api/admin/model-switch-all", adminHandler(async (req, _reply, admin) => {
     const b = body<{ model: string; reason: string }>(req);
     return switchAllModels(String(b.model ?? ""), String(b.reason ?? ""), actorOf(admin));

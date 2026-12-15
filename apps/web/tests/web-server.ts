@@ -3,8 +3,8 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { createInterface } from "node:readline";
+import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import type { DataRouter } from "react-router";
@@ -17,17 +17,18 @@ export const FIXTURE_AT = "2026-10-04T08:00:00.000Z";
 export function feedItem(fields: Partial<FeedItemSummary> & Pick<FeedItemSummary, "id" | "title">): FeedItemSummary {
   return {
     summary: "固定摘要", reason: "固定推荐理由", source: { name: "Fixture" }, publishedAt: FIXTURE_AT, timelineAt: FIXTURE_AT,
-    category: "models", tags: [], score: 80, selected: true, channel: "news", x: null, ...fields,
+    category: "ai-models", tags: [], score: 80, selected: true, channel: "news", x: null, ...fields,
   };
 }
 
 /** A report as its article page shows it; the fields a test does not name are fixed. */
 export function itemDetail(fields: Partial<SiteItemDetail> & Pick<SiteItemDetail, "id" | "title">): SiteItemDetail {
   return {
+    publishedDay: null,
     ...feedItem({ id: fields.id, title: fields.title }), x: null, originalTitle: null, links: { original: "https://example.org/article" },
     discoveredAt: FIXTURE_AT, story: null, readingMode: "full", author: null,
     body: { zh: "<p>固定正文</p>", original: null, zhKind: "translation", complete: true },
-    outline: [], relatedStories: [], topics: [], indexable: true, markdownAvailable: true, group: null, hasTranslation: true, bodyLanguage: "zh",
+    outline: [], relatedStories: [], topics: [], tagTopics: {}, daily: null, indexable: true, googleNoindex: false, markdownAvailable: true, group: null, hasTranslation: true, bodyLanguage: "zh", mentions: [],
     ...fields,
   };
 }
@@ -40,12 +41,13 @@ export function itemDetail(fields: Partial<SiteItemDetail> & Pick<SiteItemDetail
 export function fakeApi(route: (url: URL, res: ServerResponse, req: IncomingMessage) => unknown = () => undefined): Server {
   return createServer(async (req, res) => {
     const url = new URL(req.url!, `http://${req.headers.host}`);
+    if (url.pathname === "/api/internal/cache-events") { res.statusCode = 404; return res.end(); }
     res.setHeader("Content-Type", "application/json");
     const body = await route(url, res, req);
     if (res.writableEnded) return;
     if (body !== undefined) return res.end(JSON.stringify(body));
     if (url.pathname === "/api/site/meta") return res.end(JSON.stringify({ changelogVersion: "fixture" }));
-    if (url.pathname === "/api/site/track") { res.statusCode = 204; return res.end(); }
+    if (url.pathname === "/api/site/track" || url.pathname === "/api/internal/bot-reads") { res.statusCode = 204; return res.end(); }
     if (url.pathname === "/api/health") return res.end("{}");
     res.statusCode = 404;
     res.end(JSON.stringify({ code: "not_found" }));
@@ -62,47 +64,35 @@ export interface WebServer {
 }
 
 /** Starts `api` and a web server that reads it. `env` adds to or overrides the web server's environment. */
-export async function startWebServer(api: Server, env: NodeJS.ProcessEnv = {}, mode: "production" | "development" = "production"): Promise<WebServer> {
+export async function startWebServer(api: Server, env: NodeJS.ProcessEnv = {}): Promise<WebServer> {
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  // The production server listens on port 0 and reports the port it got (canonical addresses follow it).
-  // The development server needs its port up front: one is reserved and released just before it starts.
-  let port = 0;
-  if (mode === "development") {
-    const probe = createServer();
-    probe.listen(0, "127.0.0.1");
-    await once(probe, "listening");
-    port = (probe.address() as AddressInfo).port;
-    await new Promise<void>((resolve) => probe.close(() => resolve()));
-  }
   let logs = "";
-  const args = mode === "production" ? [fileURLToPath(new URL("../server.ts", import.meta.url))]
-    : ["--conditions=development", fileURLToPath(new URL("./bin.cjs", import.meta.resolve("@react-router/dev/package.json"))), "dev", "--port", String(port), "--host", "127.0.0.1"];
-  const safeEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => ["PATH", "SYSTEMROOT", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA"].includes(key.toUpperCase())));
-  const web = spawn(process.execPath, args, {
-    cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { ...safeEnv, WEB_PORT: String(port), SITE_URL: `http://127.0.0.1:${port}`, TRUST_PROXY: "false", API_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`, ...env },
+  const web = spawn(process.execPath, [fileURLToPath(new URL("../server.ts", import.meta.url))], {
+    env: { ...process.env, WEB_PORT: "0", SITE_URL: "http://127.0.0.1:0", TRUST_PROXY: "false", API_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`, ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  const stop = async () => {
-    if (web.exitCode === null) {
+  let stopping: Promise<void> | undefined;
+  const stop = () => stopping ??= shutdown();
+  async function shutdown() {
+    if (web.exitCode === null && web.signalCode === null) {
+      const exited = once(web, "exit");
       web.kill("SIGTERM");
-      await once(web, "exit");
+      await exited;
     }
     api.closeAllConnections();
     await new Promise<void>((resolve) => api.close(() => resolve()));
-  };
+  }
+  let port: number;
   try {
-    await new Promise<void>((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error(`web did not start: ${logs}`)), mode === "development" ? 60_000 : 15_000);
+    port = await new Promise<number>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`web did not start: ${logs}`)), 15_000);
       web.once("exit", () => { clearTimeout(timeout); reject(new Error(`web exited: ${logs}`)); });
       web.stderr!.on("data", (chunk) => { logs += String(chunk); });
       const output = createInterface({ input: web.stdout! });
-      output.on("line", (line) => {
-        const started = line.startsWith("{") ? JSON.parse(line) as { msg?: string; port?: number } : null;
-        if (started?.msg === "web started") port = started.port ?? port;
-        else if (!(mode === "development" && line.includes("Local"))) return;
-        clearTimeout(timeout); output.close(); web.stdout!.resume(); resolve();
+      output.on("line", line => {
+        const record = JSON.parse(line);
+        if (record.msg === "web started") { clearTimeout(timeout); output.close(); web.stdout!.resume(); resolve(record.port); }
       });
     });
   } catch (error) {

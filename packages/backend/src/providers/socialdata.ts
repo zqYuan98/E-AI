@@ -1,9 +1,14 @@
 // SocialData (X search). Paid per request: every call goes through receipts and the budget.
+import { rejectConnectFailure } from "./llm.ts";
+import { setTimeout as sleep } from "node:timers/promises";
 import { credential } from "../config.ts";
+import { jitteredDelay, KeyedCircuit } from "../lib/circuit.ts";
 import { guardedFetch } from "../lib/http-fetch.ts";
-import { assertAccepted, paidRequest, ProviderRejectedError, type CallOutcome, type ReceiptRequest, type ReceiptResult } from "./receipts.ts";
+import { shutdownSignal } from "../lib/shutdown.ts";
+import { assertAccepted, paidRequest, ProviderRejectedError, receiptState, type CallOutcome, type ReceiptRequest, type ReceiptResult } from "./receipts.ts";
 
 export interface SdUser {
+  id_str?: string;
   name: string;
   screen_name: string;
   profile_image_url_https?: string;
@@ -57,22 +62,106 @@ function apiBase(): string {
 }
 
 /**
+ * SocialData answered with a server error: it could not get the data from X this time. Its docs: try again
+ * later, a retry typically succeeds, and failed requests are not billed. Production 2026-11-21..26: its
+ * search answered 500 to one request in five (nine in ten in the worst hours) while its post and article
+ * lookups, and every website, kept working. It is not the account's own failure (sources/collect.ts).
+ */
+export function socialdataServerError(error: unknown): boolean {
+  return error instanceof ProviderRejectedError && (error.status ?? 0) >= 500 && error.message.startsWith("socialdata ");
+}
+
+/**
+ * Waits before each new try after a server error. In that outage the same search asked again 15 s later
+ * worked about a third of the time, and any search 10–60 s after a failure about half; asking at once
+ * did worse. Tests shorten it.
+ */
+export const serverErrorRetryDelaysMs = [15_000, 30_000];
+
+/**
+ * Shared per-endpoint-group 5xx storm guard: SocialData search can enter prolonged HTTP 500 outages
+ * while tweet/article lookups keep returning 200. Tracking `search` and `lookup` independently prevents
+ * working lookups from masking a search outage (or vice versa). Once sustained consecutive 5xx failures
+ * in a group reach SOCIALDATA_STORM_THRESHOLD (two full failed calls in a row without any live non-5xx
+ * answer), concurrent callers in that group pace behind a bounded shared cooldown (15s..60s in production)
+ * and shed extra in-call retries (at most 1 retry instead of 2) until any live non-5xx response proves
+ * recovery. Cached receipt reuse never resets storm state, and timeouts are never retried.
+ */
+export const SOCIALDATA_STORM_THRESHOLD = 6;
+type StormBucket = "search" | "lookup";
+const stormCircuit = new KeyedCircuit({ mode: "consecutive", threshold: SOCIALDATA_STORM_THRESHOLD, cooldownMs: 0, maxEntries: 8 });
+
+function stormBucket(path: string): StormBucket {
+  return path.startsWith("/twitter/search") ? "search" : "lookup";
+}
+
+/** Resets shared SocialData 5xx storm backoff state (for tests). */
+export function resetSocialdataStormState(): void {
+  stormCircuit.reset();
+}
+
+/**
  * One paid GET behind a receipt; `settle` turns the parsed answer into what the receipt keeps. A lookup
  * passes the usage of its 404 as `missing`: the post or article does not exist, an answer that costs
- * nothing. Any other status outside 2xx means SocialData did not take the request (assertAccepted).
+ * nothing. Any other status outside 2xx means SocialData did not take the request (assertAccepted); a
+ * server error is asked again after each delay above, each try its own attempt on the same receipt and
+ * budget. A timeout is never asked again here: SocialData may have answered, and billed, it.
  */
 async function get<T>(path: string, request: Omit<ReceiptRequest, "service">,
   read: { timeoutMs: number; maxBytes: number; missing?: Record<string, unknown>; settle: (json: T) => CallOutcome }): Promise<ReceiptResult> {
+  const bucket = stormBucket(path);
+  const fullRequest: ReceiptRequest = { service: "socialdata", ...request };
+  if (stormCircuit.remainingMs(bucket) > 0) {
+    const saved = await receiptState(fullRequest);
+    if (saved !== "received" && saved !== "completed") await stormCircuit.waitCooldown(bucket, shutdownSignal.signal);
+  }
+  for (let tries = 0; ; tries++) {
+    try {
+      const result = await getOnce(path, fullRequest, read);
+      if (!result.reused) stormCircuit.recordSuccess(bucket);
+      return result;
+    } catch (error) {
+      if (!socialdataServerError(error)) {
+        // A live 4xx response reached SocialData cleanly (not a 5xx outage); reset storm streak.
+        if (error instanceof ProviderRejectedError && (error.status ?? 0) >= 400 && (error.status ?? 0) < 500) {
+          stormCircuit.recordSuccess(bucket);
+        }
+        throw error;
+      }
+      const baseCooldown = serverErrorRetryDelaysMs[0] ?? 0;
+      const maxCooldown = Math.max(baseCooldown, (serverErrorRetryDelaysMs.at(-1) ?? baseCooldown) * 2);
+      const { open: inStorm } = stormCircuit.recordFailure(bucket, {
+        baseCooldownMs: baseCooldown,
+        maxCooldownMs: maxCooldown,
+        jitter: true,
+      });
+      // During an active multi-request 5xx storm, shed the second in-call retry to stop 3x amplification.
+      const maxRetries = inStorm ? Math.min(1, serverErrorRetryDelaysMs.length) : serverErrorRetryDelaysMs.length;
+      const delay = tries < maxRetries ? serverErrorRetryDelaysMs[tries] : undefined;
+      if (delay === undefined) throw error;
+      const waitMs = jitteredDelay(delay);
+      if (waitMs > 0) await sleep(waitMs, undefined, { signal: shutdownSignal.signal });
+      // Re-check any extended shared cooldown before sending the next retry.
+      await stormCircuit.waitCooldown(bucket, shutdownSignal.signal);
+    }
+  }
+}
+
+async function getOnce<T>(path: string, request: ReceiptRequest,
+  read: { timeoutMs: number; maxBytes: number; missing?: Record<string, unknown>; settle: (json: T) => CallOutcome }): Promise<ReceiptResult> {
   const key = credential("collectors", "SOCIALDATA_API_KEY");
   if (!key) throw new Error("SOCIALDATA_API_KEY is not configured");
-  return paidRequest({ service: "socialdata", ...request }, async () => {
+  return paidRequest(request, async () => {
     const res = await guardedFetch(`${apiBase()}${path}`, {
       headers: { authorization: `Bearer ${key}`, accept: "application/json" },
       timeoutMs: read.timeoutMs,
       maxBytes: read.maxBytes,
-      route: "direct",
+      // Direct search worked while the proxy returned timeouts and upstream errors; the proxy
+      // remains useful when the direct connection itself times out before a request is sent.
+      route: "direct-first",
+      beforeSendError: rejectConnectFailure,
     });
-    if (res.status === 404 && read.missing) return { response: null, usage: read.missing, cost: null };
+    if (res.status === 404 && read.missing) return { response: null, usage: read.missing, cost: objectsCost(0) };
     const text = res.text();
     assertAccepted("socialdata", res.status, text);
     return read.settle(JSON.parse(text) as T);
@@ -116,7 +205,8 @@ export function tweetText(t: SdTweet): string {
   let text = decodeTweetEntities(t.full_text ?? t.text ?? "");
   // Expand t.co links and drop trailing media links.
   for (const u of t.entities?.urls ?? []) text = text.replaceAll(u.url, u.expanded_url);
-  for (const m of t.extended_entities?.media ?? t.entities?.media ?? []) text = text.replace(/\s*https:\/\/t\.co\/\w+\s*$/, "");
+  const mediaCount = (t.extended_entities?.media ?? t.entities?.media)?.length ?? 0;
+  for (let i = 0; i < mediaCount; i++) text = text.replace(/\s*https:\/\/t\.co\/\w+\s*$/, "");
   return text.trim();
 }
 
@@ -130,10 +220,35 @@ export function tweetMedia(t: SdTweet) {
   }));
 }
 
-/** An X Article: its title and body as DraftJS blocks (header-two, blockquote, list items, atomic media…). */
+/** A picture or a video's preview in an X Article. */
+export interface SdArticleImage {
+  original_img_url?: string;
+  original_img_width?: number;
+  original_img_height?: number;
+}
+
+/**
+ * An X Article: its title, cover and body as DraftJS blocks (header-two, blockquote, list items, atomic
+ * media…). Style and entity ranges count characters (code points), not UTF-16 units. Entities: MEDIA
+ * (pictures by media id), LINK, TWEET (an embedded post), DIVIDER and MARKDOWN (tables and code).
+ */
 export interface SdArticle {
   title?: string;
-  content_state?: { blocks?: Array<{ type?: string; text?: string }> };
+  cover_url?: string;
+  media_entities?: Array<{ media_id?: string; media_info?: SdArticleImage & {
+    __typename?: string;
+    preview_image?: SdArticleImage;
+    variants?: Array<{ url?: string; content_type?: string; bit_rate?: number }>;
+  } }>;
+  content_state?: {
+    blocks?: Array<{
+      type?: string;
+      text?: string;
+      inlineStyleRanges?: Array<{ style?: string; offset: number; length: number }>;
+      entityRanges?: Array<{ key: number | string; offset: number; length: number }>;
+    }>;
+    entityMap?: Array<{ key: string; value: { type?: string; data?: unknown } }> | Record<string, { type?: string; data?: unknown }>;
+  };
 }
 
 /**

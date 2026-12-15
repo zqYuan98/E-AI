@@ -18,6 +18,7 @@ process.env.SESSION_SECRET ??= "test-session-secret-0123456789";
 process.env.IMG_PROXY_SIGN_SECRET ??= "test-img-secret-0123456789";
 process.env.FEISHU_CONTENT_PUSH_ENABLED = "false";
 process.env.INDEXNOW_SUBMIT_ENABLED = "false";
+process.env.BAIDU_PUSH_ENABLED = "false";
 process.env.LOG_LEVEL ??= "error";
 // Paid providers are local stubs in these tests: calls and collection may run (the valves default off).
 process.env.MODEL_CALLS_ENABLED ??= "true";
@@ -27,9 +28,9 @@ process.env.COLLECT_ENABLED ??= "true";
 // preset here; tests/default-model.test.ts covers the default.
 const STEP_MODELS: Record<string, [env: string, model: string]> = {
   prefilter: ["PREFILTER_MODEL", "qwen3.7-flash"], score: ["SCORE_MODEL", "glm-5.3-flash-selection"], understand: ["UNDERSTAND_MODEL", "glm-5.3-flash"],
-  summarize: ["SUMMARIZE_MODEL", "deepseek-flash"], structure: ["STRUCTURE_MODEL", "qwen3.8-flash"], group: ["GROUP_MODEL", "deepseek-flash"],
-  groupReview: ["GROUP_REVIEW_MODEL", "mimo-v2.6-flash"], digest: ["DIGEST_MODEL", "deepseek-flash"], report: ["REPORT_MODEL", "deepseek-flash"],
-  translate: ["TRANSLATE_MODEL", "deepseek-flash"], wording: ["WORDING_MODEL", "deepseek-flash"],
+  summarize: ["SUMMARIZE_MODEL", "deepseek-flash"], structure: ["STRUCTURE_MODEL", "deepseek-flash"], group: ["GROUP_MODEL", "deepseek-flash"],
+  digest: ["DIGEST_MODEL", "deepseek-flash"], report: ["REPORT_MODEL", "deepseek-flash"],
+  translate: ["TRANSLATE_MODEL", "deepseek-flash"], wording: ["WORDING_MODEL", "deepseek-flash"], feedback: ["FEEDBACK_MODEL", "qwen3.7-flash"],
 };
 for (const [step, [env, model]] of Object.entries(STEP_MODELS)) if (!DEFAULTS[step]) process.env[env] ??= model;
 
@@ -58,6 +59,7 @@ export async function stub(answer: (hit: number, req: { url: string; body: strin
     req.on("end", async () => {
       hits += 1;
       const out = await answer(hits, { url: req.url ?? "/", body: Buffer.concat(chunks).toString("utf8") });
+      if (out === LOST) return void req.socket.destroy();
       const reply = out instanceof Reply ? out : { status: 200, json: out };
       res.writeHead(reply.status, { "content-type": "application/json" });
       res.end(JSON.stringify(reply.json));
@@ -70,21 +72,28 @@ export async function stub(answer: (hit: number, req: { url: string; body: strin
 
 /**
  * The embeddings provider as a stub of its own (DASHSCOPE_BASE_URL), so chat stubs count only their
- * calls. A text's vector marks the pairs of adjacent characters it contains, hashed into the model's
- * 1,024 dimensions: texts that share wording come out close, texts that share none do not.
+ * calls. A text's vector marks the pairs of adjacent characters it contains, hashed into the requested
+ * dimensions (default 256): texts that share wording come out close, texts that share none do not.
  */
 export async function embeddingsStub() {
-  const vector = (text: string) => {
-    const out = Array<number>(1024).fill(0);
+  const vector = (text: string, dims: number) => {
+    const out = Array<number>(dims).fill(0);
     const chars = [...text.replace(/\s+/g, "")];
-    for (let i = 0; i + 1 < chars.length; i++) out[createHash("sha256").update(chars[i]! + chars[i + 1]!).digest().readUInt16BE(0) % 1024] = 1;
+    for (let i = 0; i + 1 < chars.length; i++) out[createHash("sha256").update(chars[i]! + chars[i + 1]!).digest().readUInt16BE(0) % dims] = 1;
     return out;
   };
-  const server = await stub((_hit, req) => ({ data: (JSON.parse(req.body).input as string[]).map((text, index) => ({ index, embedding: vector(text) })) }));
+  const server = await stub((_hit, req) => {
+    const body = JSON.parse(req.body) as { input: string[]; dimensions?: number };
+    const dims = Number(body.dimensions ?? 256);
+    return { data: body.input.map((text, index) => ({ index, embedding: vector(text, dims) })) };
+  });
   process.env.DASHSCOPE_BASE_URL = `${server.url}/v1`;
   process.env.DASHSCOPE_API_KEY = "test-key";
   return server;
 }
+
+/** A stub answer that never comes: the connection drops once the request is in, so its outcome is unknown. */
+export const LOST = Symbol("lost");
 
 /** A stub answer with its own status (e.g. a provider's 503); anything else is a 200 JSON body. */
 export class Reply {

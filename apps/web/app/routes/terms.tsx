@@ -13,11 +13,11 @@ export const handle: Screen = { tab: "me" };
 const TERMS = prepareCopy(copy);
 
 export function headers() {
-  return edgeTtl(300);
+  return edgeTtl(86_400);
 }
 
 export function meta() {
-  return pageMeta({ title: POLICY.terms.name, description: POLICY.terms.description, path: "/terms", image: "/og/pages/terms.png" });
+  return pageMeta({ locale: "zh", title: POLICY.terms.name, description: POLICY.terms.description, path: "/terms", image: "/og/pages/terms.png" });
 }
 
 export default function TermsPage() {

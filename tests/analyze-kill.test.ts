@@ -1,3 +1,4 @@
+import { pollFor } from "./poll.ts";
 // A hard-killed analysis must distinguish a lost paid answer from one already saved.
 // These are real processes and PostgreSQL transactions with a local model protocol substitute;
 // they do not test provider quality, machine power loss, or a browser journey.
@@ -5,10 +6,10 @@ import { gate, pointModels, stub, tag } from "./setup.ts";
 import { analysisStep, SELECTING_SCORE, type AnalysisStep } from "./analysis-steps.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { sql, closeDb } from "@aihot/backend/db";
-import { stopBoss } from "@aihot/backend/jobs/queue";
+import { QUEUES, stopBoss } from "@aihot/backend/jobs/queue";
+import { publishArticle } from "@aihot/backend/publication/publish";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { markStalePendingReceipts } from "@aihot/backend/providers/receipts";
 import { autoReleaseUnknownReceipts } from "@aihot/backend/operations/recover";
@@ -36,7 +37,7 @@ type WorkerMessage = { result?: { state: string }; error?: { name: string; messa
 const children = new Set<ReturnType<typeof spawn>>();
 
 // The production processing entrypoint in a separate OS process. The caller controls retries here;
-// analyze-shutdown.test.ts separately covers pg-boss delivery and graceful queue shutdown.
+// analyze.test.ts also covers pg-boss delivery and graceful queue shutdown.
 function worker(articleId: string) {
   const script = `
     import { processArticle } from '@aihot/backend/jobs/content';
@@ -71,11 +72,7 @@ function worker(articleId: string) {
 }
 
 async function until(check: () => Promise<boolean>, label: string) {
-  const deadline = Date.now() + 15_000;
-  while (!(await check())) {
-    if (Date.now() > deadline) assert.fail(`timeout waiting for ${label}`);
-    await delay(20);
-  }
+  await pollFor(check, label, 15_000);
 }
 
 async function finish(articleId: string) {
@@ -96,7 +93,7 @@ async function article(scenario: string) {
   const { articleId } = await upsertMaterial({
     sourceId: SOURCE, url: `https://example.org/analyze-kill-${T}/${scenario}`, title: `AI model release ${T} ${scenario}`,
     bodyText: `An AI lab released a new model with benchmarks and prices. ${T} ${scenario} ` + "The release explains model capabilities and evaluation results. ".repeat(10),
-    bodyStatus: "ok", language: "en", via: "fetch", publishedAt: new Date(),
+    bodyStatus: "ok", language: "en", via: "fetch", publishedAt: new Date(Date.now() - 60_000),
   });
   return articleId;
 }
@@ -196,6 +193,9 @@ test("SIGKILL after responses are saved but before the business commit reuses al
   assert.deepEqual(analysis!.receipt_ids.map(String).sort(), receivedIds.slice().sort());
   assert.equal((await sql`SELECT 1 FROM receipts WHERE subject=${subject} AND status='completed'`).length, 5);
   assert.equal((await sql`SELECT 1 FROM receipt_attempts a JOIN receipts r ON r.id=a.receipt_id WHERE r.subject=${subject}`).length, 5);
+  assert.equal((await sql`SELECT 1 FROM publications WHERE article_id=${articleId}`).length, 0, "brand-new editorial report defers initial publication to grouping (single publish)");
+  assert.equal((await sql`SELECT 1 FROM pgboss.job WHERE name=${QUEUES.group} AND data->>'articleId'=${articleId}`).length, 1, "grouping job is queued immediately after analysis");
+  await publishArticle(articleId);
   assert.deepEqual({ ...(await sql`SELECT selected, selection_candidate FROM publications WHERE article_id=${articleId}`)[0] },
     { selected: false, selection_candidate: true }, "saved analysis nominates a candidate while news identity is pending");
 });

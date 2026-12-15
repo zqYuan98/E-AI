@@ -11,11 +11,11 @@ export const handle: Screen = { tab: "me" };
 const PRIVACY = prepareCopy(copy);
 
 export function headers() {
-  return edgeTtl(300);
+  return edgeTtl(86_400);
 }
 
 export function meta() {
-  return pageMeta({ title: "隐私说明", description: POLICY.privacy.description, path: "/privacy", image: "/og/pages/privacy.png" });
+  return pageMeta({ locale: "zh", title: "隐私说明", description: POLICY.privacy.description, path: "/privacy", image: "/og/pages/privacy.png" });
 }
 
 export default function PrivacyPage() {

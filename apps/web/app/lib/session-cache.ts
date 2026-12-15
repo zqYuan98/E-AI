@@ -3,7 +3,7 @@
 // An internal site keeps them in memory only: Back within the site still finds them, while nothing of the
 // content reaches the browser's storage and a new document starts empty.
 import { ACCESS } from "./access.ts";
-import { readJson, storedKeys, writeRaw } from "./local-state.ts";
+import { readJson, storedKeys, writeRaw } from "./browser-storage.ts";
 
 interface Timed { savedAt: number }
 const MAX_MEMORY_ENTRIES = 20;

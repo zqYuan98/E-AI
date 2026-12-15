@@ -1,7 +1,7 @@
 // Material storage: every distinct change gets its own revision and history row, also under
 // concurrency; imported history gets a baseline instead of a revision; simultaneous first reports
 // of one URL create one article; other sources' listings, returns to an earlier version, characters
-// lost in transit and characters written as references are no revision (articles used to flip between
+// lost in transit, characters written as references and a listing's trailing counters are no revision (articles used to flip between
 // two versions on every fetch, a feed garbled a few characters differently on every load, and decoding
 // references would have sent every listed post stored with them back to analysis).
 import { tag } from "./setup.ts";
@@ -40,7 +40,7 @@ test("invalid source timestamps remain unknown on inserts and revisions", async 
 async function imported(url: string, title = "Imported title") {
   const id = `imp${tag()}`;
   await sql`INSERT INTO articles (id, source_id, identity_key, url, title, discovered_at, timeline_at, revision, content_hash, body_text, body_status, processing_state)
-            VALUES (${id}, ${SOURCE}, ${identityKeyForUrl(url)}, ${url}, ${title}, now(), now(), 1, NULL, 'imported body', 'ok', 'analyzed')`;
+            VALUES (${id}, ${SOURCE}, ${identityKeyForUrl(url)}, ${url}, ${title}, now() - interval '1 minute', now() - interval '1 minute', 1, NULL, 'imported body', 'ok', 'analyzed')`;
   return id;
 }
 
@@ -62,19 +62,21 @@ test("concurrent changes to one article each get a revision", async () => {
 // limits, while body enrichment during a manual evaluation must retain its paid request identity.
 test("a material revision resets old processing failures without resetting unchanged material", async () => {
   const material = { sourceId: SOURCE, url: `https://example.com/retry-${tag()}`, title: "Needs a body", via: "fetch" as const };
-  const { articleId } = await upsertMaterial(material);
+  const { articleId, processingNeeded } = await upsertMaterial(material);
+  assert.equal(processingNeeded, true);
   const [failed] = await sql`UPDATE articles SET processing_state='failed', processing_attempts=9,
     processing_retry_at=now()+interval '6 hours', processing_error='previous revision failed',
     processing_queued_at=now(), processing_attempt_tag='admin:current-evaluation',
     grouping_status='complete', grouped_at=now(), selection_adds_value=false, selection_value_reason='old revision' WHERE id=${articleId}
     RETURNING processing_state, processing_attempts, processing_retry_at, processing_error, processing_queued_at, processing_attempt_tag,
       grouping_status, grouped_at, selection_adds_value, selection_value_reason`;
-  await upsertMaterial(material);
+  assert.equal((await upsertMaterial(material)).processingNeeded, false);
   const [unchanged] = await sql`SELECT processing_state, processing_attempts, processing_retry_at, processing_error, processing_queued_at, processing_attempt_tag,
     grouping_status, grouped_at, selection_adds_value, selection_value_reason
     FROM articles WHERE id=${articleId}`;
   assert.deepEqual({ ...unchanged }, { ...failed });
-  assert.equal((await upsertMaterial({ ...material, bodyText: "The corrected full material", bodyStatus: "ok" })).revised, true);
+  const correction = await upsertMaterial({ ...material, bodyText: "The corrected full material", bodyStatus: "ok" });
+  assert.ok(correction.revised && correction.processingNeeded);
   const [revised] = await sql`SELECT revision, processing_state, processing_attempts, processing_retry_at, processing_error, processing_queued_at, processing_attempt_tag,
     grouping_status, grouped_at, selection_adds_value, selection_value_reason
     FROM articles WHERE id=${articleId}`;
@@ -118,8 +120,30 @@ test("another source listing the same article records a discovery, not a revisio
   assert.ok(found.some((d) => d.source_id === OTHER), "the other source still counts as a discovery");
 });
 
+test("a listing's trailing live counters are no revision, its prose numbers are", async () => {
+  // A trending listing ends every entry's description with counters that move on every load.
+  const listed = { sourceId: SOURCE, url: `https://example.com/trending-${tag()}`, title: "A trending repo", via: "fetch" as const };
+  const counted = (stars: string, forks: string) => `An engine that raised 2 million. Language: TypeScript Stars: ${stars} Forks: ${forks}`;
+  const { articleId } = await upsertMaterial({ ...listed, excerpt: counted("12976", "2545") });
+  for (const [stars, forks] of [["12980", "2546"], ["13,001", "2,550"]]) {
+    assert.equal((await upsertMaterial({ ...listed, excerpt: counted(stars!, forks!) })).revised, false);
+  }
+  assert.equal((await state(articleId)).revision, 1);
+  assert.equal((await upsertMaterial({ ...listed, excerpt: counted("13002", "2551").replace("TypeScript", "Rust") })).revised, true, "a changed label's text is a change");
+  assert.equal((await upsertMaterial({ ...listed, excerpt: counted("13003", "2552").replace("Language: TypeScript", "Language: Rust").replace("2 million", "20 million") })).revised, true, "a number in the prose is a correction");
+  const scored = { ...listed, url: `https://example.com/benchmark-${tag()}` };
+  await upsertMaterial({ ...scored, excerpt: "Model benchmark. Accuracy: 90.5" });
+  assert.equal((await upsertMaterial({ ...scored, excerpt: "Model benchmark. Accuracy: 95.2" })).revised, true, "a lone labelled figure is a correction");
+  const labelled = { ...listed, url: `https://example.com/metrics-${tag()}` };
+  await upsertMaterial({ ...labelled, excerpt: "Benchmark. Accuracy: 90 Recall: 80" });
+  assert.equal((await upsertMaterial({ ...labelled, excerpt: "Benchmark. Precision: 90 Recall: 80" })).revised, true, "a changed label is a change");
+  const encoded = { ...listed, url: `https://example.com/encoded-${tag()}` };
+  await upsertMaterial({ ...encoded, excerpt: "A repo. Stars: 100 Forks&#58; 20" });
+  assert.equal((await upsertMaterial({ ...encoded, excerpt: "A repo. Stars: 100 Forks: 20" })).revised, false, "a label written as a reference is still that label");
+});
+
 test("an article linking to a tweet is stored separately from the tweet", async () => {
-  const tweetId = `${Date.now()}123456`;
+  const tweetId = `9000000000008123456`;
   const url = `https://x.com/openai/status/${tweetId}`;
   const tweet = await upsertMaterial({ sourceId: SOURCE, url, title: "Original tweet", via: "fetch" });
   const article = await upsertMaterial({

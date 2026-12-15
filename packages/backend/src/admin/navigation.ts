@@ -1,15 +1,10 @@
 import type { AdminNavCounts } from "@aihot/contracts/admin";
 import { sql } from "../db.ts";
-import { serverModules } from "../modules.ts";
 import { awaitingRelease } from "../providers/receipts.ts";
 
-/**
- * Items waiting for the admin, on the navigation: new feedback, failing sources, receipts and deliveries in
- * doubt, and what the modules count.
- */
+/** Items waiting for the admin, on the navigation: new feedback, failing sources, receipts and deliveries in doubt. */
 export async function navCounts(): Promise<AdminNavCounts> {
-  const [[c], counts] = await Promise.all([
-    sql<AdminNavCounts[]>`
+  const [c] = await sql<AdminNavCounts[]>`
     SELECT (SELECT count(*)::int FROM feedback WHERE status = 'new') AS feedback,
            (SELECT count(*)::int FROM sources WHERE enabled AND health = 'failing') AS sources,
            (SELECT count(*)::int FROM receipts WHERE ${awaitingRelease()} AND purpose <> 'model_check') + (SELECT count(*)::int FROM deliveries WHERE status = 'unknown') AS runs`,

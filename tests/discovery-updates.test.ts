@@ -4,7 +4,8 @@
 // - unreleased selections or non-editorial sources leak into search discovery;
 // - more than 10,000 changes at one timestamp are skipped or permanently starve later URLs;
 // - dry runs, HTTP failures or module read failures acknowledge URLs that were never submitted;
-// - the sitemap's display limits are mistaken for a removal from the full discovery inventory.
+// - the sitemap's display limits are mistaken for a removal from the full discovery inventory;
+// - a single-source story, noindex everywhere since 2026-11-20, still spends engines' fetches and Baidu's few daily pushes.
 import './setup.ts';
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
@@ -25,6 +26,7 @@ afterEach(async () => {
   config.indexNowKey = originalKey;
   installModules([]);
   await sql`DELETE FROM settings WHERE key = 'indexnow.watermark'`;
+  await sql`DELETE FROM discovery_push_state WHERE key = 'indexnow.watermark'`;
 });
 
 function capture(status = 200) {
@@ -65,16 +67,48 @@ test('discovery dates follow page content and publication scope', async () => {
   assert.ok(!entries.some(e => e.loc === '/items/dates-signal'));
 });
 
+test('stories spanning multiple sources are listed and notified; single-source stories are neither', async () => {
+  await material('story-one');
+  await material('story-same-a');
+  await material('story-same-b');
+  await material('story-two-a');
+  await material('story-two-b', { source: 'discovery-editorial-b' });
+  const add = async (ids: string[]) => {
+    const publicId = randomUUID();
+    const [story] = await sql<{ id: number }[]>`INSERT INTO stories (public_id,title,latest_at,digest,digest_updated_at,created_at,updated_at)
+      VALUES (${publicId},'事件','2026-10-08T00:00:00Z','不再有证据的综述','2026-10-07T00:00:00Z','2026-10-01','2026-10-05') RETURNING id`;
+    const [fact] = await sql<{ id: number }[]>`INSERT INTO facts (public_id,story_id,title) VALUES (${randomUUID()},${story!.id},'事实') RETURNING id`;
+    for (const id of ids) await sql`INSERT INTO fact_articles (fact_id,article_id,role) VALUES (${fact!.id},${id},'primary')`;
+    return publicId;
+  };
+  const single = await add(['story-one']);
+  const sameSource = await add(['story-same-a', 'story-same-b']);
+  const several = await add(['story-two-a', 'story-two-b']);
+  const at = new Date('2026-10-09');
+  const all = await loadDiscoveryEntries(at);
+  assert.ok(!all.some(e => e.loc === `/story/${single}`), 'its page is noindex: no engine is asked to fetch it');
+  assert.ok(!all.some(e => e.loc === `/story/${sameSource}`), 'single-source clusters are noindex: no engine is asked to fetch them');
+  assert.ok(all.some(e => e.loc === `/story/${several}`));
+  const listed = await loadDiscoveryEntries(at, { urls: 100 });
+  const [report] = await sql<{ at: Date }[]>`SELECT discovered_at AS at FROM publications WHERE article_id = 'story-two-a'`;
+  assert.equal(listed.find(e => e.loc === `/story/${several}`)?.lastmod?.toISOString(), report!.at.toISOString(),
+    'dated by what the page shows: neither a hot signal on latest_at nor a digest that lost its evidence');
+  assert.ok(!listed.some(e => e.loc === `/story/${single}`));
+  assert.ok(!listed.some(e => e.loc === `/story/${sameSource}`));
+  assert.ok(listed.some(e => e.loc === `/story/${several}`));
+});
+
 test('dry runs leave changes pending, corrections and disappeared URLs are submitted again', async () => {
   await material('changed-story-item');
+  await material('changed-story-other', { source: 'discovery-editorial-b' });
   const publicId = randomUUID();
   const [story] = await sql<{ id: number }[]>`INSERT INTO stories (public_id,title,created_at,updated_at) VALUES (${publicId},'事件','2026-10-01','2026-10-01') RETURNING id`;
   const [fact] = await sql<{ id: number }[]>`INSERT INTO facts (public_id,story_id,title) VALUES (${randomUUID()},${story!.id},'事实') RETURNING id`;
-  await sql`INSERT INTO fact_articles (fact_id,article_id,role) VALUES (${fact!.id},'changed-story-item','primary')`;
+  for (const id of ['changed-story-item', 'changed-story-other']) await sql`INSERT INTO fact_articles (fact_id,article_id,role) VALUES (${fact!.id},${id},'primary')`;
   config.indexNowSubmitEnabled = false;
   globalThis.fetch = async () => { throw new Error('dry run made a network request'); };
   assert.equal((await submitIndexNow()).status, 'disabled');
-  assert.equal((await sql`SELECT 1 FROM settings WHERE key='indexnow.watermark'`).length, 0);
+  assert.equal((await sql`SELECT 1 FROM discovery_push_state WHERE key='indexnow.watermark'`).length, 0);
   const batches = capture();
   assert.equal((await submitIndexNow()).status, 'sent');
   assert.ok(batches[0]!.some(url => url.endsWith(`/story/${publicId}`)));
@@ -116,16 +150,36 @@ test('batches over the service limit make progress even when every change has th
 test('failed requests and failed inventories never acknowledge a batch', async () => {
   capture(503);
   assert.equal((await submitIndexNow()).status, 'failed');
-  assert.equal((await sql`SELECT 1 FROM settings WHERE key='indexnow.watermark'`).length, 0);
+  assert.equal((await sql`SELECT 1 FROM discovery_push_state WHERE key='indexnow.watermark'`).length, 0);
   globalThis.fetch = async () => { throw new Error('transport failed'); };
   await assert.rejects(submitIndexNow(), /transport failed/);
-  assert.equal((await sql`SELECT 1 FROM settings WHERE key='indexnow.watermark'`).length, 0);
+  assert.equal((await sql`SELECT 1 FROM discovery_push_state WHERE key='indexnow.watermark'`).length, 0);
   const batches = capture(202);
   assert.equal((await submitIndexNow()).status, 'sent', 'accepted is a receipt, not proof of indexing');
-  const [before] = await sql`SELECT value FROM settings WHERE key='indexnow.watermark'`;
+  const [before] = await sql`SELECT value FROM discovery_push_state WHERE key='indexnow.watermark'`;
   installModules([{ name: 'broken', sitemap: { entries: async () => { throw new Error('module read failed'); } } }]);
   await assert.rejects(submitIndexNow(), /module read failed/);
-  const [after] = await sql`SELECT value FROM settings WHERE key='indexnow.watermark'`;
+  const [after] = await sql`SELECT value FROM discovery_push_state WHERE key='indexnow.watermark'`;
   assert.deepEqual(after!.value, before!.value);
   assert.equal(batches.length, 1);
+});
+
+test('IndexNow keeps legacy acknowledgements on failure and moves them on the next successful push', async () => {
+  const paths = ['/legacy-url'];
+  installModules([{ name: 'pages', sitemap: { entries: async () => paths.map(loc => ({ loc })) } }]);
+  capture();
+  await submitIndexNow();
+  await sql`WITH moved AS (DELETE FROM discovery_push_state WHERE key='indexnow.watermark' RETURNING key, value)
+    INSERT INTO settings (key, value) SELECT key, value FROM moved`;
+  assert.equal((await submitIndexNow()).status, 'empty');
+  paths.push('/fresh-url');
+  capture(503);
+  assert.equal((await submitIndexNow()).status, 'failed');
+  assert.equal((await sql`SELECT 1 FROM settings WHERE key='indexnow.watermark'`).length, 1);
+  const batches = capture();
+  assert.equal((await submitIndexNow()).status, 'sent');
+  assert.deepEqual(batches.flat().map(url => new URL(url).pathname), ['/fresh-url']);
+  assert.equal((await sql`SELECT 1 FROM settings WHERE key='indexnow.watermark'`).length, 0);
+  await sql`INSERT INTO settings (key,value) VALUES ('indexnow.watermark','{}')`;
+  assert.equal((await submitIndexNow()).status, 'empty');
 });

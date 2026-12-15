@@ -7,10 +7,12 @@
 // Theme-aware, paused off screen; reduced motion draws it still. The canvas only illustrates: what it
 // says is also written in the page.
 import { useEffect, useRef, type ReactNode } from "react";
-import { withSubject } from "@aihot/site";
+import { SITE, withSubject } from "@aihot/site";
 import { EDITION } from "../report/format";
+import { easeInOut, readPalette, rgba, smooth, trackPointer, type Palette } from "../../lib/canvas";
 import { watchAppearance } from "../../lib/local-state";
-import { reducedMotion } from "../../lib/motion";
+import { MOTION, reducedMotion, seededRandom } from "../../lib/motion";
+import { useT, type Translate } from "../../lib/i18n";
 
 export interface RiverSource {
   name: string;
@@ -22,24 +24,19 @@ export interface RiverSource {
 export const STAGES = [0, 0.25, 0.5, 0.75, 1] as const;
 
 const STEP = 3;
-const KIND: Record<string, string> = { x_search: "X 账号", rss: "RSS", web_list: "网页", mp_account: "公众号", json_list: "接口" };
+/** A source's kind as the hover names it. */
+function kindName(kind: string | undefined, t: Translate): string {
+  switch (kind) {
+    case "x_search": return t("X 账号", "X account");
+    case "rss": return "RSS";
+    case "web_list": return t("网页", "Web page");
+    case "mp_account": return t("公众号", "WeChat account");
+    case "json_list": return t("接口", "API");
+    default: return t("信源", "Source");
+  }
+}
 const FLASH_MS = 900;
 const INTRO_MS = 1800;
-/** Slow in, slow out: the river starts gently, crosses, and settles. */
-const easeInOut = (u: number) => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, u)))) / 2;
-
-type RGB = [number, number, number];
-const rgba = (c: RGB, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-const smooth = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
-
-function prng(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 interface Strand {
   /** y at x = i * STEP. */
@@ -72,7 +69,7 @@ interface Layout {
 }
 
 function layout(w: number, h: number, sources: RiverSource[]): Layout {
-  const rand = prng(20260928 + sources.length);
+  const rand = seededRandom(20260928 + sources.length);
   const n = Math.max(40, Math.min(160, Math.round(w / 7.5)));
   const B = w >= 900 ? 9 : w >= 560 ? 7 : 5;
   const K = B >= 9 ? 3 : 2;
@@ -144,38 +141,7 @@ function trace(ctx: CanvasRenderingContext2D, s: Strand, from: number, to: numbe
   for (let c = a + 1; c <= b; c++) ctx.lineTo(Math.min(c * STEP, to), s.ys[c]!);
 }
 
-interface Colors {
-  ink: RGB;
-  accent: RGB;
-  line: RGB;
-  surface: RGB;
-  bg: RGB;
-  dark: boolean;
-}
-
-function readColors(probe: CanvasRenderingContext2D): Colors {
-  const root = getComputedStyle(document.documentElement);
-  const parse = (css: string, fallback: RGB): RGB => {
-    if (!css) return fallback;
-    probe.clearRect(0, 0, 1, 1);
-    probe.fillStyle = `rgb(${fallback.join(",")})`;
-    probe.fillStyle = css;
-    probe.fillRect(0, 0, 1, 1);
-    const d = probe.getImageData(0, 0, 1, 1).data;
-    return [d[0]!, d[1]!, d[2]!];
-  };
-  const bg = parse(getComputedStyle(document.body).backgroundColor, [250, 249, 246]);
-  return {
-    ink: parse(root.getPropertyValue("--ink").trim(), [32, 42, 48]),
-    accent: parse(root.getPropertyValue("--accent").trim(), [23, 107, 117]),
-    line: parse(root.getPropertyValue("--line-strong").trim(), [200, 205, 205]),
-    surface: parse(root.getPropertyValue("--surface").trim(), [255, 255, 255]),
-    bg,
-    dark: bg[0] * 0.3 + bg[1] * 0.59 + bg[2] * 0.11 < 110,
-  };
-}
-
-function paintStatic(ctx: CanvasRenderingContext2D, L: Layout, col: Colors) {
+function paintStatic(ctx: CanvasRenderingContext2D, L: Layout, col: Palette) {
   const base = col.dark ? 0.2 : 0.13;
   ctx.clearRect(0, 0, L.w, L.h);
   ctx.lineWidth = 1;
@@ -242,7 +208,7 @@ function paintStatic(ctx: CanvasRenderingContext2D, L: Layout, col: Colors) {
 }
 
 /** The day's paper: a nameplate bar, the headline and two columns of rules. `glow` lights it. */
-function paintPaper(ctx: CanvasRenderingContext2D, L: Layout, col: Colors, glow: number) {
+function paintPaper(ctx: CanvasRenderingContext2D, L: Layout, col: Palette, glow: number) {
   const p = L.paper;
   ctx.save();
   if (glow > 0) {
@@ -299,6 +265,7 @@ export function SignalRiver({
   const arriveRef = useRef(onArrive);
   const redrawRef = useRef<() => void>(() => {});
   arriveRef.current = onArrive;
+  const t = useT();
 
   useEffect(() => {
     focusRef.current = focus;
@@ -311,13 +278,12 @@ export function SignalRiver({
     const label = labelRef.current;
     const ctx = canvas?.getContext("2d");
     if (!wrap || !canvas || !label || !ctx) return;
-    const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
     const layer = document.createElement("canvas");
     const lctx = layer.getContext("2d")!;
     const still = reducedMotion();
 
     let L: Layout | null = null;
-    let col = readColors(probe);
+    let col = readPalette();
     let dpr = 1;
     let pulses: Pulse[] = [];
     let passing: number[] = [];
@@ -328,6 +294,8 @@ export function SignalRiver({
     let last = 0;
     // The intro starts the first time the river is seen.
     let introAt = still ? -Infinity : 0;
+    const dims = [0, 0, 0, 0];
+    let dimAt = 0;
     // On screen now (the observer keeps it current after), so the intro plays where it is seen.
     const box = wrap.getBoundingClientRect();
     let visible = box.bottom > 0 && box.top < window.innerHeight;
@@ -417,10 +385,16 @@ export function SignalRiver({
       const f = (now - flashAt) / FLASH_MS;
       if (f >= 0 && f < 1) paintPaper(ctx, L, col, 1 - f);
 
+      // The stages not in focus dim, and come back, over about the feedback length rather than at once.
       const fx = focusRef.current;
-      if (fx !== null && fx !== undefined) {
-        ctx.fillStyle = rgba(col.bg, 0.62);
-        for (let k = 0; k < 4; k++) if (k !== fx) ctx.fillRect(L.w * STAGES[k]!, 0, L.w * (STAGES[k + 1]! - STAGES[k]!), L.h);
+      const step = still || !dimAt ? 1 : Math.min(1, (now - dimAt) / MOTION.feedback);
+      dimAt = now;
+      for (let k = 0; k < 4; k++) {
+        const target = fx !== null && fx !== undefined && k !== fx ? 1 : 0;
+        dims[k] = dims[k]! + (target - dims[k]!) * step;
+        if (dims[k]! < 0.01) continue;
+        ctx.fillStyle = rgba(col.bg, 0.62 * dims[k]!);
+        ctx.fillRect(L.w * STAGES[k]!, 0, L.w * (STAGES[k + 1]! - STAGES[k]!), L.h);
       }
     };
 
@@ -465,10 +439,10 @@ export function SignalRiver({
     redrawRef.current = redraw;
 
     const place = (x: number, y: number, title: string, note: string) => {
-      const [t, n] = label.children as unknown as [HTMLElement, HTMLElement];
-      t.textContent = title;
-      n.textContent = note;
-      n.hidden = !note;
+      const [head, sub] = label.children as unknown as [HTMLElement, HTMLElement];
+      head.textContent = title;
+      sub.textContent = note;
+      sub.hidden = !note;
       label.hidden = false;
       const w = label.offsetWidth;
       const left = Math.min(Math.max(8, x + 14), wrap.clientWidth - w - 8);
@@ -476,15 +450,18 @@ export function SignalRiver({
       label.style.transform = `translate(${left}px, ${top}px)`;
     };
 
-    const onMove = (e: PointerEvent) => {
-      if (!L) return;
-      const box = wrap.getBoundingClientRect();
-      const x = e.clientX - box.left;
-      const y = e.clientY - box.top;
+    const onPoint = (pt: { x: number; y: number } | null) => {
+      if (!pt || !L) {
+        hover = null;
+        label.hidden = true;
+        redraw();
+        return;
+      }
+      const { x, y } = pt;
       const p = L.paper;
       if (x >= p.x - 8 && x <= p.x + p.w + 8 && y >= p.y - 8 && y <= p.y + p.h + 8) {
         hover = { s: null, bundle: null, paper: true };
-        place(x, y, withSubject("日报"), EDITION.daily);
+        place(x, y, t(withSubject("日报"), `${SITE.subject} Daily`), t(EDITION.daily));
         redraw();
         return;
       }
@@ -500,26 +477,23 @@ export function SignalRiver({
         }
       });
       if (best < 0) {
-        onLeave();
+        hover = null;
+        label.hidden = true;
+        redraw();
         return;
       }
       const s = L.strands[best]!;
       const b = L.bundles[s.bundle]!;
       if (x < L.x2) {
         hover = { s: best, bundle: null, paper: false };
-        const kind = s.source ? (KIND[s.source.kind] ?? "信源") : "信源";
-        place(x, y, s.source ? s.source.name : "一个信源", s.source?.heatOnly ? `${kind} · 只计入热度` : kind);
+        const kind = kindName(s.source?.kind, t);
+        place(x, y, s.source ? s.source.name : t("一个信源", "A source"), s.source?.heatOnly ? t(`${kind} · 只计入热度`, `${kind} · counts toward heat only`) : kind);
       } else {
         hover = { s: null, bundle: s.bundle, paper: false };
-        if (x < L.gate) place(x, y, "同一件事", `${b.n} 个来源的报道合成一条`);
-        else if (b.kept) place(x, y, "进了精选", "有信息量，分数也够");
-        else place(x, y, "没进精选", "信息不够、重复或只是营销");
+        if (x < L.gate) place(x, y, t("同一件事", "One story"), t(`${b.n} 个来源的报道合成一条`, `Reports from ${b.n} ${b.n === 1 ? "source" : "sources"}, grouped into one`));
+        else if (b.kept) place(x, y, t("进了精选", "Made Top Picks"), t("有信息量，分数也够", "Substantive and scores high enough"));
+        else place(x, y, t("没进精选", "Didn't make Top Picks"), t("信息不够、重复或只是营销", "Too thin, a repeat or just marketing"));
       }
-      redraw();
-    };
-    const onLeave = () => {
-      hover = null;
-      label.hidden = true;
       redraw();
     };
 
@@ -528,7 +502,7 @@ export function SignalRiver({
       redraw();
     });
     const recolour = () => {
-      col = readColors(probe);
+      col = readPalette();
       if (L) paintStatic(lctx, L, col);
       redraw();
     };
@@ -548,9 +522,8 @@ export function SignalRiver({
     resize.observe(wrap);
     seen.observe(wrap);
     const unwatch = watchAppearance((change) => change === "theme" && recolour());
+    const untrack = trackPointer(wrap, onPoint);
     document.addEventListener("visibilitychange", onVisibility);
-    wrap.addEventListener("pointermove", onMove);
-    wrap.addEventListener("pointerleave", onLeave);
     return () => {
       disposed = true;
       if (frame) cancelAnimationFrame(frame);
@@ -558,18 +531,17 @@ export function SignalRiver({
       resize.disconnect();
       seen.disconnect();
       unwatch();
+      untrack();
       document.removeEventListener("visibilitychange", onVisibility);
-      wrap.removeEventListener("pointermove", onMove);
-      wrap.removeEventListener("pointerleave", onLeave);
     };
-  }, [sources]);
+  }, [sources, t]);
 
   return (
     <div ref={wrapRef} className={`relative ${className}`}>
       <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 size-full" />
-      <div ref={labelRef} hidden className="pointer-events-none absolute left-0 top-0 z-10 max-w-[240px] rounded-control bg-surface px-2.5 py-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.08)] ring-1 ring-line">
-        <div className="truncate text-[12.5px] font-semibold text-ink" />
-        <div className="mt-0.5 truncate text-[11.5px] text-ink-4" />
+      <div ref={labelRef} hidden className="pointer-events-none absolute left-0 top-0 z-10 max-w-[240px] rounded-control bg-raised px-2.5 py-1.5 shadow-[var(--shadow-pop)] ring-1 ring-line">
+        <div className="truncate text-ui-caption-lg font-semibold text-ink" />
+        <div className="mt-0.5 truncate text-ui-caption-md text-ink-4" />
       </div>
       {children}
     </div>

@@ -2,6 +2,8 @@
 import { sql } from "../db.ts";
 import { itemUrl } from "../publication/links.ts";
 import { publicSourceName } from "../publication/rules.ts";
+import { compositeCondition, digestStory } from "../publication/scope.ts";
+import { dingtalkMarkdown, type DingtalkContent } from "./dingtalk.ts";
 import { type CategoryKey } from "@aihot/contracts/taxonomy";
 import { beijingDay } from "@aihot/contracts/time";
 import { CATEGORIES } from "@aihot/industry/taxonomy";
@@ -19,6 +21,7 @@ interface Row {
   summary: string | null;
   reason: string | null;
   category: CategoryKey | null;
+  source_id: string;
   source_name: string;
   source_tier: string;
   url: string;
@@ -27,6 +30,10 @@ interface Row {
   discovered_at: Date;
   backfill: boolean;
   fact_id: number | null;
+  /** The event its fact belongs to now (facts.story_id), for one card per event a day. */
+  story_id: number | null;
+  /** A digest (composite report): the one event it names, as home folds it into that event's row (digestStory). */
+  digest_story: number | null;
   silent: boolean;
 }
 
@@ -60,15 +67,31 @@ function card(r: Row) {
   };
 }
 
+/** The same content for DingTalk's markdown bots: no fonts or buttons, links inline. */
+function dingtalk(r: Row): { title: string; text: string } {
+  return dingtalkMarkdown({
+    title: r.title,
+    sourceName: publicSourceName(r.source_name),
+    published: published(r.published_at!),
+    summary: r.summary,
+    reason: r.reason,
+    reasonLabel: ITEM_COPY.reasonLabel,
+    articleId: r.article_id,
+    url: r.url,
+  } satisfies DingtalkContent);
+}
+
 export async function selectedContent(articleId: string, now = new Date()): Promise<
-  | { status: "ready"; article: Row; card: ReturnType<typeof card> }
+  | { status: "ready"; article: Row; card: ReturnType<typeof card>; dingtalk: ReturnType<typeof dingtalk> }
   | { status: "skipped"; reason: string }
 > {
   const [r] = await sql<Row[]>`
-    SELECT p.article_id, p.selected, p.visibility, p.title, p.summary, p.reason, p.category, s.name AS source_name, s.tier AS source_tier, p.url,
-           p.timeline_at, p.published_at, p.discovered_at, p.backfill, p.fact_id,
+    SELECT p.article_id, p.selected, p.visibility, p.title, p.summary, p.reason, p.category, p.source_id, s.name AS source_name, s.tier AS source_tier, p.url,
+           p.timeline_at, p.published_at, p.discovered_at, p.backfill, p.fact_id, f.story_id,
+           CASE WHEN ${compositeCondition()} THEN ${digestStory(sql`p.article_id`)} END AS digest_story,
            coalesce((o.fields->>'silent')::boolean, false) AS silent
-    FROM publications p JOIN sources s ON s.id = p.source_id LEFT JOIN editorial_overrides o ON o.article_id = p.article_id
+    FROM publications p JOIN sources s ON s.id = p.source_id LEFT JOIN facts f ON f.id = p.fact_id
+      LEFT JOIN editorial_overrides o ON o.article_id = p.article_id
     WHERE p.article_id = ${articleId}`;
   if (!r || !r.selected || r.visibility !== "public") return { status: "skipped", reason: "not public selected" };
   if (r.silent) return { status: "skipped", reason: "silenced" };
@@ -76,5 +99,5 @@ export async function selectedContent(articleId: string, now = new Date()): Prom
   if (!PUSH_TIERS.includes(r.source_tier)) return { status: "skipped", reason: "not a first-party source" };
   if (r.backfill || now.getTime() - r.timeline_at.getTime() > MAX_AGE_MS) return { status: "skipped", reason: "not live" };
 
-  return { status: "ready", article: r, card: card(r) };
+  return { status: "ready", article: r, card: card(r), dingtalk: dingtalk(r) };
 }

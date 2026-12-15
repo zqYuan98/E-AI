@@ -1,15 +1,16 @@
 // RSS 2.0 / Atom / RDF feeds.
 import { readPublicationDate } from "./dates.ts";
 import { XMLParser } from "fast-xml-parser";
+import * as cheerio from "cheerio";
 import { languageHeaders, requireOk } from "../lib/http-fetch.ts";
-import { fetchListing } from "./listing-fetch.ts";
+import { fetchConditionalListing, type ListingValidator } from "./listing-fetch.ts";
 import { collapseWhitespace, escapeXml, stripTags } from "../lib/text.ts";
 import { sanitizeBody } from "../content/sanitize.ts";
 import { identityKeyFor } from "../content/materials.ts";
-import { sha256, stableJson } from "../lib/ids.ts";
 import { normalizeUrl } from "../lib/url.ts";
 import { isVideoPageUrl } from "../lib/video-url.ts";
 import { FetchError, type Candidate, type SourceRow } from "./types.ts";
+import { readsWhole } from "./uses.ts";
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -94,7 +95,7 @@ function imagesFrom(html: string, base: string): Array<{ kind: "image"; url: str
 }
 
 /**
- * Feed text of an editorial source that only teases the article: short and ending in a "read more"
+ * Feed text of a source read whole (uses.ts readsWhole) that only teases the article: short and ending in a "read more"
  * mark (a news site's "Read the full story at <its name>."). Treated as a summary, so extraction fetches
  * the page before the article is judged.
  */
@@ -108,6 +109,38 @@ const TEASER_MARKS = [
   /\[\s*(?:…|\.\.\.)\s*\]\s*$/,
 ];
 
+/**
+ * The closing notice a publishing platform appends to the copy it ships: "The post <title> appeared first on
+ * <site>.". It names the platform, repeats the entry's own headline, and ends the feed's text, so it is not kept as
+ * article text. Only that sentence at the very end goes: the headline must be the entry's, and the site name is a plain
+ * name up to the final full stop, with no quote, comma, colon, bracket, question or exclamation mark, and no full stop
+ * ending a sentence (a dot inside a domain is part of the name). A story that mentions the phrase, quotes it, or says
+ * more after it keeps its words; a site name of another shape keeps its notice, which only costs a sentence of text.
+ */
+function closingNotice(title: string): RegExp {
+  const headline = title.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return new RegExp(`\\s*\\bThe (?:post|article)\\s+${headline}\\s+appeared first on\\s+(?:[^"“”'‘’,;:!?()[\\]\\\\.]|\\.(?!\\s)){1,80}?\\.\\s*$`);
+}
+
+function withoutNotice(text: string, notice: RegExp): string {
+  return collapseWhitespace(text.replace(notice, ""));
+}
+
+const MEDIA = "img, picture, video, audio, iframe, svg";
+
+/** The notice as its own last block: dropped whole, so no half sentence or dangling link is left behind. A last block
+ * that also carries the story's own words or media is kept, and only the text drops the notice. */
+function withoutNoticeBlock(html: string, notice: RegExp): string {
+  const $ = cheerio.load(html, null, false);
+  const blocks = $.root().children().toArray().filter((el) => el.type === "tag");
+  if (blocks.length < 2) return html;
+  const last = $(blocks[blocks.length - 1]!);
+  if (!notice.test(last.text()) || withoutNotice(last.text(), notice) || last.is(MEDIA) || last.find(MEDIA).length) return html;
+  last.remove();
+  const kept = $.html();
+  return kept.trim() ? kept : html;
+}
+
 export function isTeaser(text: string): boolean {
   const t = text.trim();
   return t.length < TEASER_BELOW && TEASER_MARKS.some((m) => m.test(t));
@@ -119,49 +152,36 @@ export function isTeaser(text: string): boolean {
  * page; an entry without a page has none. A short text is taken for a summary, unless the source
  * declares its summary to be the body.
  */
-function feedText(bodyHtml: string | null, summaryText: string | null, source: SourceRow, hasPage = true, plainBody: string | null = null): Pick<Candidate, "excerpt" | "bodyHtml" | "bodyText" | "bodyStatus"> {
-  const bodyText = bodyHtml ? collapseWhitespace(plainBody ?? stripTags(bodyHtml)) : null;
-  const teaser = !!bodyText && source.participation_mode === "editorial" && isTeaser(bodyText);
-  const excerpt = summaryText !== null ? collapseWhitespace(summaryText).slice(0, 2000) : teaser ? collapseWhitespace(bodyText!) : null;
-  return bodyText && (bodyText.length > 280 || source.config.summaryIsBody === true) && !teaser
-    ? { excerpt, bodyHtml, bodyText, bodyStatus: "ok" }
+function feedText(title: string, bodyHtml: string | null, summaryText: string | null, source: SourceRow, hasPage = true, plainBody: string | null = null): Pick<Candidate, "excerpt" | "bodyHtml" | "bodyText" | "bodyStatus"> {
+  // The teaser test reads the text as the feed shipped it: a notice is a teaser mark, and stripping it must not
+  // turn a short teaser into a body a source declared whole.
+  const rawText = bodyHtml ? collapseWhitespace(plainBody ?? stripTags(bodyHtml)) : null;
+  const teaser = !!rawText && readsWhole(source) && isTeaser(rawText);
+  const notice = closingNotice(title);
+  const html = bodyHtml ? withoutNoticeBlock(bodyHtml, notice) : null;
+  // Each text is cleaned once, from what the feed shipped: text read from html that already lost its notice block is
+  // not cleaned again, so the story's own last sentence cannot pass for a second notice.
+  const bodyText = rawText === null ? null : plainBody === null && html !== bodyHtml ? collapseWhitespace(stripTags(html!)) : withoutNotice(rawText, notice);
+  const summary = summaryText === null ? null : withoutNotice(collapseWhitespace(summaryText), notice) || null;
+  // A feed that ships nothing but the notice leaves no teaser text to stand in, so there is no excerpt either.
+  const excerpt = summary !== null ? summary.slice(0, 2000) : teaser ? bodyText || null : null;
+  return !source.config.detail?.bodyUrlSuffix && bodyText && (bodyText.length > 280 || source.config.summaryIsBody === true) && !teaser
+    ? { excerpt, bodyHtml: html, bodyText, bodyStatus: "ok" }
     : { excerpt, bodyHtml: null, bodyText: null, bodyStatus: hasPage ? "pending" : "none" };
-}
-
-interface RssValidator {
-  configHash: string;
-  responseUrl: string;
-  etag: string | null;
-  lastModified: string | null;
 }
 
 export interface RssRead {
   candidates: Candidate[];
-  validator: RssValidator;
+  validator: ListingValidator;
   notModified: boolean;
 }
 
 export async function fetchRss(source: SourceRow, opts: { force?: boolean } = {}): Promise<RssRead> {
   const url = String(source.config.feedUrl ?? "");
   if (!url) throw new FetchError("feedUrl missing");
-  // Config changes can alter parsing/filtering even when the upstream bytes did not change.
-  const configHash = sha256(stableJson(source.config));
-  const previous = !opts.force && source.cursor?.rss?.configHash === configHash ? source.cursor.rss as RssValidator : null;
   const plain = { accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.8", ...languageHeaders(source.config.acceptLanguage) };
-  const headers: Record<string, string> = { ...plain };
-  if (previous?.etag) headers["if-none-match"] = previous.etag;
-  if (previous?.lastModified) headers["if-modified-since"] = previous.lastModified;
-  let res = await fetchListing(url, { headers, timeoutMs: 25_000 });
-  // A redirect may have changed destinations, whose ETag namespace is unrelated to the old one.
-  if (res.status === 304 && previous && res.url !== previous.responseUrl) {
-    res = await fetchListing(url, { headers: plain, timeoutMs: 25_000 });
-  }
-  const validator: RssValidator = {
-    configHash, responseUrl: res.url,
-    etag: res.headers.get("etag") ?? (res.status === 304 ? previous?.etag ?? null : null),
-    lastModified: res.headers.get("last-modified") ?? (res.status === 304 ? previous?.lastModified ?? null : null),
-  };
-  if (res.status === 304 && previous && (previous.etag || previous.lastModified) && res.url === previous.responseUrl) {
+  const { res, validator, notModified } = await fetchConditionalListing(url, source, plain, { force: opts.force, cursorKey: "rss", timeoutMs: 25_000 });
+  if (notModified) {
     return { candidates: [], validator, notModified: true };
   }
   requireOk(res);
@@ -198,7 +218,7 @@ export async function fetchRss(source: SourceRow, opts: { force?: boolean } = {}
       const enclosure = enclosures.find((e) => /^image\//.test(e?.["@type"] ?? ""));
       const media = [
         ...(enclosure ? [{ kind: "image" as const, url: enclosure["@url"]! }] : []),
-        ...(bodyHtmlRaw ? imagesFrom(bodyHtmlRaw, link) : []),
+        ...(bodyHtml ? imagesFrom(bodyHtml, link) : []),
       ];
       out.push({
         url: link,
@@ -206,7 +226,7 @@ export async function fetchRss(source: SourceRow, opts: { force?: boolean } = {}
         title,
         author: text(it["dc:creator"]) || text(it.author) || null,
         ...readPublicationDate((text(it.pubDate) || text(it["dc:date"]) || text(it.published)).replace(/星期[一二三四五六日天]/, ""), source.config.publishedAtUtcOffset),
-        ...feedText(bodyHtml, description ? stripTags(description) : null, source, !mediaFile && !video),
+        ...feedText(title, bodyHtml, description ? stripTags(description) : null, source, !mediaFile && !video),
         ...(videoExcerpt ? { excerpt: videoExcerpt } : {}),
         media: media.slice(0, 6),
         categories: arr(it.category).map((c) => text(c)).filter(Boolean),
@@ -239,9 +259,9 @@ export async function fetchRss(source: SourceRow, opts: { force?: boolean } = {}
         // Atom updated describes a revision, not the original publication.
         ...readPublicationDate(text(e.published), source.config.publishedAtUtcOffset),
         sourceUpdatedAt: parseDate(text(e.updated)),
-        ...feedText(bodyHtml, summary, source, !video, plainBody),
+        ...feedText(title, bodyHtml, summary, source, !video, plainBody),
         ...(videoExcerpt ? { excerpt: videoExcerpt } : {}),
-        media: bodyHtmlRaw ? imagesFrom(bodyHtmlRaw, entryUrl) : [],
+        media: bodyHtml ? imagesFrom(bodyHtml, entryUrl) : [],
         categories: arr(e.category).map((c: any) => c?.["@term"] ?? text(c)).filter(Boolean),
         raw: { id: text(e.id) || null },
       });

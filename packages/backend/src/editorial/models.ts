@@ -23,20 +23,24 @@ export interface Capability {
 
 export const CAPABILITIES = {
   prefilter: { label: "精选预筛（是否属于这个行业，宽召回）", env: "PREFILTER_MODEL", default: DEFAULTS.prefilter ?? "default", purposes: ["prefilter_article"] },
-  score: { label: "精选评分（两次独立评分，按信源分级门槛）", env: "SCORE_MODEL", default: DEFAULTS.score ?? "default", purposes: ["score_article"] },
-  understand: { label: "内容理解（入选和接近入选的标题、摘要、推荐理由，能看图时看首图）", env: "UNDERSTAND_MODEL", default: DEFAULTS.understand ?? "default", purposes: ["understand_article"] },
-  summarize: { label: "标题摘要（其余文章的中文标题与摘要）", env: "SUMMARIZE_MODEL", default: DEFAULTS.summarize ?? "default", purposes: ["summarize_article"] },
+  score: { label: "精选评分（首票落入临界带时补第二票，按信源分级与类别的门槛）", env: "SCORE_MODEL", default: DEFAULTS.score ?? "default", purposes: ["score_article"] },
+  understand: { label: "内容理解（入选精选的标题、摘要、推荐理由，能看图时看首图）", env: "UNDERSTAND_MODEL", default: DEFAULTS.understand ?? "default", purposes: ["understand_article"] },
+  summarize: { label: "标题摘要（非精选文章的中文标题与摘要，与结构抽取同模型时合并输出）", env: "SUMMARIZE_MODEL", default: DEFAULTS.summarize ?? "default", purposes: ["summarize_article", "structure_summarize_article"] },
   wording: { label: "改用词（标题、摘要、理由用了本站不用的词时，只改这些词）", env: "WORDING_MODEL", default: DEFAULTS.wording ?? "default", purposes: ["mend_wording"], idle: () => !READER_WORDING.length },
   structure: { label: "结构抽取（分类、标签、主体公司、事件事实，不写读者文字）", env: "STRUCTURE_MODEL", default: DEFAULTS.structure ?? "default", purposes: ["structure_article"] },
-  group: { label: "事件归组（新报道与候选事实的关系：同一次发生、同一事件的进展、无关；被同一篇报道连起来的两个事件是否同一事件）", env: "GROUP_MODEL", default: DEFAULTS.group ?? "default", purposes: ["group_article", "group_signal", "group_story"] },
-  groupReview: { label: "归组复核（相似度不高的合并、两个事件的合并，写入前再读一遍；最好换一家模型）", env: "GROUP_REVIEW_MODEL", default: DEFAULTS.groupReview ?? "default", purposes: ["group_review", "group_story_review"] },
+  group: { label: "事件归组（编辑灰区仲裁、讨论帖归属、精选新增价值判断）", env: "GROUP_MODEL", default: DEFAULTS.group ?? "default", purposes: ["group_gray", "signal_gray", "selection_value", "independent_echo", "group_article", "group_signal", "group_story", "group_card", "group_review", "group_story_review", "group_card_review"] },
   digest: { label: "事件综述", env: "DIGEST_MODEL", default: DEFAULTS.digest ?? "default", purposes: ["story_digest"] },
   // Dailies are computed by rule; report_lead and report_daily remain for their older receipts.
   report: { label: "周报月报的总述与主题（日报由规则算出，不用模型）", env: "REPORT_MODEL", default: DEFAULTS.report ?? "default", purposes: ["report_weekly", "report_monthly", "report_lead", "report_daily"] },
-  translate: { label: "精选全文翻译（含引用帖）", env: "TRANSLATE_MODEL", default: DEFAULTS.translate ?? "default", purposes: ["translate_body", "translate_quoted"] },
+  translate: { label: "翻译（精选全文和引用帖的中文；有英文版的站点还有标题、摘要、事件和报告的英文）", env: "TRANSLATE_MODEL", default: DEFAULTS.translate ?? "default", purposes: ["translate_body", "translate_quoted", "translate_copy_en"] },
+  feedback: { label: "反馈筛选（读者反馈有没有内容，没有内容的不转发）", env: "FEEDBACK_MODEL", default: DEFAULTS.feedback ?? "default", purposes: ["judge_feedback"] },
 } satisfies Record<string, Capability>;
 
 export type CapabilityKey = keyof typeof CAPABILITIES;
+
+/** Article analysis steps whose unknown paid receipt stops an article until released (jobs/content.ts). */
+const ANALYSIS_CAPABILITIES = ["prefilter", "score", "understand", "summarize", "wording", "structure"] as const satisfies readonly CapabilityKey[];
+export const ANALYSIS_PURPOSES: ReadonlySet<string> = new Set(ANALYSIS_CAPABILITIES.flatMap((key) => CAPABILITIES[key].purposes));
 
 /** Every step: the engine's, then the installed modules' (their defaults also from site/models.ts). */
 export function capabilities(): Record<string, Capability> {
@@ -48,7 +52,7 @@ export function capabilities(): Record<string, Capability> {
 /** Names of the active steps currently routed to a service, using the same choices as model calls. */
 export async function stepsOnService(service: string, models?: ReadonlySet<string>): Promise<string[]> {
   const current = await modelSources();
-  return Object.entries(capabilities())
+  const steps = Object.entries(capabilities())
     .filter(([key, c]) => {
       if (c.idle?.()) return false;
       const primary = current[key]!.model;
@@ -58,23 +62,39 @@ export async function stepsOnService(service: string, models?: ReadonlySet<strin
       });
     })
     .map(([, c]) => c.label.split("（")[0]!);
+  return [...new Set(steps)];
 }
 
-let cache: { at: number; overrides: Record<string, string> } | null = null;
+let cache: { at: number; switches: Record<string, string> } | null = null;
 
-async function overrides(): Promise<Record<string, string>> {
-  await refreshStoredModels(); // providers entered on the admin page are models too
-  if (cache && Date.now() - cache.at < 60_000) return cache.overrides;
+/** The name each admin switch holds, registered or not. */
+async function switches(): Promise<Record<string, string>> {
+  await refreshStoredModels();
+  if (cache && Date.now() - cache.at < 60_000) return cache.switches;
   const rows = await sql<{ key: string; value: { model?: string } }[]>`SELECT key, value FROM settings WHERE key LIKE 'models.%'`;
   const map: Record<string, string> = {};
-  for (const r of rows) if (r.value?.model && MODELS[r.value.model]) map[r.key.slice("models.".length)] = r.value.model;
-  cache = { at: Date.now(), overrides: map };
+  for (const r of rows) if (r.value?.model) map[r.key.slice("models.".length)] = r.value.model;
+  cache = { at: Date.now(), switches: map };
   return map;
 }
 
 export function invalidateModelCache() {
   cache = null;
   invalidateStoredModels();
+}
+
+/**
+ * Persists or clears the admin model override for one capability in settings (`models.<capability>`).
+ * Cache invalidation is process-local; other processes refresh on their 1-minute cache TTL.
+ */
+export async function setModelOverride(capability: string, model: string | null, actor: string): Promise<void> {
+  const key = `models.${capability}`;
+  if (model === null) await sql`DELETE FROM settings WHERE key = ${key}`;
+  else {
+    await sql`INSERT INTO settings (key, value, updated_by) VALUES (${key}, ${sql.json({ model })}, ${actor})
+              ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`;
+  }
+  invalidateModelCache();
 }
 
 /** Whether a registered model explicitly declares image input support. Unspecified means text-only. */
@@ -91,18 +111,24 @@ export function capabilityAcceptsModel(capability: Capability, model: { vision?:
 export async function modelFor(capability: CapabilityKey | (string & {})): Promise<string> {
   const c = capabilities()[capability];
   if (!c) throw new Error(`unknown model step: ${capability}`);
-  const chosen = (await overrides())[capability] ?? process.env[c.env] ?? c.default;
+  const held = (await switches())[capability];
+  const chosen = held && MODELS[held] ? held : process.env[c.env] ?? c.default;
   return MODELS[chosen] ? chosen : c.default;
 }
 
-/** Where the current choice comes from, for the admin page. */
-export async function modelSources(): Promise<Record<string, { model: string; source: "admin" | "env" | "default" }>> {
-  const o = await overrides();
-  const out: Record<string, { model: string; source: "admin" | "env" | "default" }> = {};
+/** Where the current choice comes from, for the admin page; `invalid` is an unregistered name passed over to reach it. */
+export async function modelSources(): Promise<Record<string, { model: string; source: "admin" | "env" | "default"; invalid?: string }>> {
+  const held = await switches();
+  const out: Record<string, { model: string; source: "admin" | "env" | "default"; invalid?: string }> = {};
   for (const [key, c] of Object.entries(capabilities())) {
-    if (o[key]) out[key] = { model: o[key]!, source: "admin" };
-    else if (process.env[c.env] && MODELS[process.env[c.env]!]) out[key] = { model: process.env[c.env]!, source: "env" };
-    else out[key] = { model: c.default, source: "default" };
+    const pick = held[key];
+    const env = process.env[c.env];
+    if (pick && MODELS[pick]) {
+      out[key] = { model: pick, source: "admin" };
+      continue;
+    }
+    const invalid = pick ?? (env && !MODELS[env] ? env : undefined);
+    out[key] = { ...(env && MODELS[env] ? { model: env, source: "env" as const } : { model: c.default, source: "default" as const }), ...(invalid ? { invalid } : {}) };
   }
   return out;
 }

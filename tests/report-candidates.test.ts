@@ -1,8 +1,8 @@
+import { pollFor } from "./poll.ts";
 import { editionAt, gate, tag } from "./setup.ts";
 // A selected item released across the daily edition time must appear in the next issue exactly once.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { setTimeout as delay } from "node:timers/promises";
 import { closeDb, sql } from "@aihot/backend/db";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { stopBoss } from "@aihot/backend/jobs/queue";
@@ -94,11 +94,10 @@ test("reports assign delayed and boundary releases to the period readers first s
 
 /** Observe an actual PostgreSQL lock wait before advancing the clock or releasing the transaction. */
 async function waitForBlocked(blocker: number, operation: Promise<unknown>) {
-  const deadline = performance.now() + 5_000;
-  while (!(await sql`SELECT 1 FROM pg_stat_activity WHERE ${blocker} = ANY(pg_blocking_pids(pid))`)[0]) {
-    if (performance.now() >= deadline) assert.fail("operation did not wait for the held transaction");
-    await Promise.race([operation.then(() => assert.fail("operation finished before the held transaction committed")), delay(10)]);
-  }
+  await Promise.race([
+    pollFor(async () => (await sql`SELECT 1 FROM pg_stat_activity WHERE ${blocker} = ANY(pg_blocking_pids(pid))`)[0], "held transaction to block the operation"),
+    operation.then(() => assert.fail("operation finished before the held transaction committed")),
+  ]);
 }
 
 for (const lock of ["article", "fact seat", "report snapshot"] as const) {
@@ -129,11 +128,11 @@ for (const lock of ["article", "fact seat", "report snapshot"] as const) {
       await holding;
       await publication;
 
-      const [published] = await sql<{ visible_after: Date; visible_at: Date }[]>`
-        SELECT p.visible_after, l.visible_at FROM publications p JOIN selected_ledger l ON l.article_id = p.article_id
+      const [published] = await sql<{ visible_after: Date; changed_at: Date }[]>`
+        SELECT p.visible_after, l.changed_at FROM publications p JOIN selected_ledger l ON l.article_id = p.article_id
         WHERE p.article_id = ${id} ORDER BY l.seq DESC LIMIT 1`;
       assert.equal(published!.visible_after.toISOString(), editionAt("daily", "2020-01-02", 10).toISOString());
-      assert.equal(published!.visible_at.toISOString(), published!.visible_after.toISOString());
+      assert.equal(published!.changed_at.toISOString(), published!.visible_after.toISOString());
       const boundary = editionAt("daily", "2020-01-02");
       assert.equal((await candidates(editionAt("daily", "2020-01-01"), boundary)).some((c) => c.itemId === id), false);
       assert.equal((await candidates(boundary, editionAt("daily", "2020-01-03"))).some((c) => c.itemId === id), true);
@@ -177,4 +176,79 @@ test("daily composition waits for a pre-cutoff release to commit instead of losi
     commit.open();
     await Promise.allSettled([publication, report]);
   }
+});
+
+test("revising and re-grouping an already-selected article keeps its original visible_after across an edition cutoff", async () => {
+  const firstRelease = editionAt("daily", "2020-01-06", -120);
+  const articleId = await analyzed("revised-selected", editionAt("daily", "2020-01-06", -180));
+  await sql`UPDATE articles SET grouping_status = 'complete', grouped_at = ${firstRelease} WHERE id = ${articleId}`;
+  const first = await publishArticle(articleId, { now: firstRelease });
+  assert.equal(first?.selected, true);
+
+  // A minor text edit revises the article past the daily cutoff, transiently clearing grouping_status and selected.
+  const reviseAt = editionAt("daily", "2020-01-06", 120);
+  const revised = await upsertMaterial({
+    sourceId: SOURCE,
+    url: `https://example.com/report-boundary-${T}-revised-selected`,
+    title: "Report boundary revised-selected",
+    bodyText: "Report boundary revised-selected body (typo fixed)",
+    bodyStatus: "ok",
+    publishedAt: editionAt("daily", "2020-01-06", -180),
+    discoveredAt: reviseAt,
+    via: "fetch",
+  });
+  assert.equal(revised.revised, true);
+  const [duringRegroup] = await sql<{ selected: boolean; visible_after: Date | null }[]>`
+    SELECT selected, visible_after FROM publications WHERE article_id = ${articleId}`;
+  assert.equal(duringRegroup!.selected, false);
+  assert.equal(duringRegroup!.visible_after, null);
+
+  // Re-analysis and re-grouping complete after the cutoff; original visible_after must be preserved.
+  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected)
+            VALUES (${articleId}, 2, 'rule', 'pass', 'ai-models', '标题 revised-selected', '摘要 revised-selected', 90, true)`;
+  const regroupedAt = editionAt("daily", "2020-01-06", 180);
+  await sql`UPDATE articles SET grouping_status = 'complete', grouped_at = ${regroupedAt} WHERE id = ${articleId}`;
+  const second = await publishArticle(articleId, { now: regroupedAt });
+  assert.equal(second?.selected, true);
+
+  const [after] = await sql<{ visible_after: Date }[]>`SELECT visible_after FROM publications WHERE article_id = ${articleId}`;
+  assert.equal(after!.visible_after.toISOString(), firstRelease.toISOString());
+  const boundary = editionAt("daily", "2020-01-06");
+  assert.equal((await candidates(editionAt("daily", "2020-01-05"), boundary)).some((c) => c.itemId === articleId), true);
+  assert.equal((await candidates(boundary, editionAt("daily", "2020-01-07"))).some((c) => c.itemId === articleId), false);
+});
+
+test("when a daily composes while a revised selected article is re-grouping, re-selection moves visible_after to now so the next issue carries it", async () => {
+  const firstRelease = editionAt("daily", "2020-01-08", -120);
+  // Keep another selected item in the window so composeDaily('2020-01-08') succeeds while our article is re-grouping.
+  await selected("sibling-in-window", editionAt("daily", "2020-01-08", -150), editionAt("daily", "2020-01-08", -140));
+  const articleId = await analyzed("revised-missed-daily", editionAt("daily", "2020-01-08", -180));
+  await sql`UPDATE articles SET grouping_status = 'complete', grouped_at = ${firstRelease} WHERE id = ${articleId}`;
+  assert.equal((await publishArticle(articleId, { now: firstRelease }))?.selected, true);
+
+  // Revised right before cutoff: transiently unselected while re-grouping.
+  await upsertMaterial({
+    sourceId: SOURCE,
+    url: `https://example.com/report-boundary-${T}-revised-missed-daily`,
+    title: "Report boundary revised-missed-daily",
+    bodyText: "Report boundary revised-missed-daily body (edited right before cutoff)",
+    bodyStatus: "ok",
+    publishedAt: editionAt("daily", "2020-01-08", -180),
+    discoveredAt: editionAt("daily", "2020-01-08", -1),
+    via: "fetch",
+  });
+  // Daily 2020-01-08 composes at cutoff before re-grouping finishes, so it misses this article.
+  await composeDaily("2020-01-08");
+
+  // Re-analysis and re-grouping complete after cutoff: visible_after advances to now so 2020-01-09 carries it.
+  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected)
+            VALUES (${articleId}, 2, 'rule', 'pass', 'ai-models', '标题 revised-missed-daily', '摘要 revised-missed-daily', 90, true)`;
+  const regroupedAt = editionAt("daily", "2020-01-08", 60);
+  await sql`UPDATE articles SET grouping_status = 'complete', grouped_at = ${regroupedAt} WHERE id = ${articleId}`;
+  assert.equal((await publishArticle(articleId, { now: regroupedAt }))?.selected, true);
+
+  const [after] = await sql<{ visible_after: Date }[]>`SELECT visible_after FROM publications WHERE article_id = ${articleId}`;
+  assert.equal(after!.visible_after.toISOString(), regroupedAt.toISOString());
+  const boundary = editionAt("daily", "2020-01-08");
+  assert.equal((await candidates(boundary, editionAt("daily", "2020-01-09"))).some((c) => c.itemId === articleId), true);
 });
