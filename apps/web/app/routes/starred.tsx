@@ -260,13 +260,28 @@ function BrowserCollection() {
   );
 }
 
-const bookmarkKinds = (t: Translate) => [{ key: "item", label: t("电力资讯", "Power industry") }, { key: "ai", label: t("AI 动态", "AI news") }, { key: "model", label: t("模型", "Models") }];
+const bookmarkKinds = (t: Translate) => [
+  { key: "item", label: t("电力资讯", "Power industry") },
+  { key: "opportunity", label: t("商机", "Opportunities") },
+  { key: "procurement", label: t("招采", "Procurement") },
+  { key: "policy", label: t("政策", "Policy") },
+  { key: "research", label: t("研报", "Research") },
+  { key: "ai", label: t("AI 动态", "AI news") },
+  { key: "model", label: t("模型", "Models") },
+];
+
+function bookmarkKind(row: MemberBookmark) {
+  const category = row.target?.category;
+  if (category === "procurement" || category === "policy" || category === "research") return category;
+  return row.key.split(":")[0];
+}
 
 function MemberCollection({ rows }: { rows: MemberBookmark[] }) {
   const t = useT();
   const [filter, setFilter] = useState("");
   const hidden = useHiddenPaths();
-  const groups = bookmarkKinds(t).filter((g) => rows.some((row) => row.key.startsWith(g.key + ":")));
+  const present = new Set(rows.map(bookmarkKind));
+  const groups = bookmarkKinds(t).filter(g => present.has(g.key));
   const active = groups.some((g) => g.key === filter) ? filter : "";
   return (
     <div className="mx-auto max-w-[var(--page-max-reading)] pb-12">
@@ -286,7 +301,7 @@ function MemberCollection({ rows }: { rows: MemberBookmark[] }) {
         </div>
       </div>}
       <ul className="divide-y divide-line-soft">
-        {rows.filter((row) => !active || row.key.startsWith(active + ":")).map((row) => <MemberRow row={row} key={row.key} />)}
+        {rows.filter((row) => !active || bookmarkKind(row) === active).map((row) => <MemberRow row={row} key={row.key} />)}
       </ul>
     </div>
   );
@@ -296,7 +311,7 @@ function MemberRow({ row }: { row: MemberBookmark }) {
   const t = useT();
   const star = useMemberStar(row.key, true);
   const item = row.target;
-  const label = bookmarkKinds(t).find((g) => row.key.startsWith(g.key + ":"))?.label;
+  const label = bookmarkKinds(t).find((g) => bookmarkKind(row) === g.key)?.label;
   if (!item && !star.on) return null;
   return (
     <li className="flex items-start gap-2 py-4">
@@ -310,7 +325,7 @@ function MemberRow({ row }: { row: MemberBookmark }) {
               ? <a href={item.href} rel="noopener noreferrer" target="_blank" className="hover:text-accent">{item.title} ↗</a>
               : <Link to={item.href} className="hover:text-accent">{item.title}</Link>}
           </h2>
-          {item.summary && <p className="mt-1.5 text-ui-body-sm leading-relaxed text-ink-2">{item.summary}</p>}
+          {item.summary && <p className="mt-1.5 line-clamp-3 text-ui-body-sm leading-relaxed text-ink-2">{item.summary}</p>}
         </> : <p className="text-ui-body-sm text-ink-3">{t("内容已下架或暂时不可用", "Removed or temporarily unavailable")}</p>}
       </div>
       <MemberStar target={row.key} initial label={item?.title ?? t("不可用的内容", "Unavailable item")} />

@@ -1,3 +1,4 @@
+import { MemberStar } from "@aihot/web/features/feed/MemberBookmarks";
 import { useHiddenPaths } from "@aihot/web/lib/access";
 // 招采申报列表：可投标（按截止时间由近到远，已截止的默认收起、一点就能看）、中标结果、项目前期、申报通知；
 // 按地区（本站重点省份在前，可一起选中）和关键词筛选。每条点开是站内条目页，“原公告”去平台报名、下载文件。
@@ -65,6 +66,7 @@ function Row({ row, now }: { row: TenderRow; now: string }) {
         {due && <span className="num text-ink-3">{due.label} {momentText(due)}</span>}
         {f.signup && <span className="num">· {f.signup.label} {momentText(f.signup)}</span>}
         {!due && f.stage && <span className="text-ink-3">{STAGE_LABELS[f.stage]}</span>}
+        <MemberStar target={"item:" + row.id} label={row.title} className="-my-2.5 -mr-2 ml-auto" />
       </div>
       <IntentLink to={`/items/${row.id}`} className="mt-1.5 block text-ui-body-plus font-semibold leading-[1.5] text-ink hover:text-accent">
         {row.title}

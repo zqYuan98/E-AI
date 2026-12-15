@@ -1,6 +1,6 @@
 import { sql } from "@aihot/backend/db";
 import { serverModules } from "@aihot/backend/modules";
-import { itemAvailability } from "@aihot/backend/publication/availability";
+import { availableItems } from "@aihot/backend/publication/availability";
 import type { AccessPrincipal, BookmarkTarget, MemberBookmark } from "@aihot/contracts/access";
 import { AccessError } from "./members.ts";
 
@@ -8,11 +8,9 @@ async function resolve(keys: string[]) {
   const targets = new Map<string, BookmarkTarget>();
   const articleIds = keys.filter(k => k.startsWith("item:")).map(k => k.slice(5));
   for (let i = 0; i < articleIds.length; i += 500) {
-    const current = await itemAvailability(articleIds.slice(i, i + 500));
-    for (const [id, item] of Object.entries(current)) {
-      if (item.status === "unavailable" || !item.title) continue;
-      const key = "item:" + id;
-      targets.set(key, { key, title: item.title, source: item.sourceName ?? "", summary: item.summary, href: "/items/" + id });
+    for (const item of await availableItems(articleIds.slice(i, i + 500))) {
+      const key = "item:" + item.id;
+      targets.set(key, { key, category: item.category, title: item.title, source: item.sourceName, summary: item.summary, href: "/items/" + item.id });
     }
   }
   const others = keys.filter(k => !k.startsWith("item:"));

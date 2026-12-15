@@ -1,3 +1,4 @@
+import { MemberStar } from "@aihot/web/features/feed/MemberBookmarks";
 import { BackLink } from "@aihot/web/components/shell/BackLink";
 // 一份政策规划文件：要素、目标指标、重点任务、AI 条款（每条附原话），以及它的原文、解读和报道。
 import { useLoaderData } from "react-router";
@@ -98,6 +99,7 @@ export default function PolicyDetail() {
             <span className="rounded-mark bg-bg-sunk px-1.5 py-0.5 text-ink-3">{levelLabel(d.level)}</span>
             <span className="rounded-mark bg-bg-sunk px-1.5 py-0.5 text-ink-3">{d.docType}</span>
             <span className={`rounded-mark px-1.5 py-0.5 ${AI_TONE[d.aiRelevance]}`}>{aiLabel(d.aiRelevance)}</span>
+            <MemberStar target={"policy:" + d.id} label={d.name} className="-my-2.5 -mr-2 ml-auto" />
           </div>
           <h1 data-page-title="" className="mt-2 text-ui-heading-lg font-semibold leading-[1.4] text-ink">{d.name}</h1>
           {d.summary && <p className="mt-4 text-ui-body leading-[1.85] text-ink-2">{d.summary}</p>}

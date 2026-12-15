@@ -3,7 +3,7 @@
 import type { ServerModule } from "@aihot/backend/modules";
 import { actorOf } from "@aihot/backend/admin/auth";
 import { adminHandler } from "../../apps/api/src/routes/admin-auth.ts";
-import { deleteReport, importReports, readerLists, listReports, loadReport, researchAdmin, setReportHidden } from "./backend/store.ts";
+import { bookmarks, deleteReport, importReports, readerLists, listReports, loadReport, researchAdmin, setReportHidden } from "./backend/store.ts";
 
 const idOf = (req: { params: unknown }) => {
   const id = Number((req.params as { id: string }).id);
@@ -15,7 +15,7 @@ const bodyOf = (req: { body: unknown }) => (req.body && typeof req.body === "obj
 export const research: ServerModule = {
   name: "research",
   tables: { research_reports: "core" },
-  readerLists,
+  readerLists, bookmarks,
   http: (app) => {
     app.get("/api/site/research", async (req) => {
       const q = req.query as Record<string, string | undefined>;

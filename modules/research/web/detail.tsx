@@ -1,3 +1,4 @@
+import { MemberStar } from "@aihot/web/features/feed/MemberBookmarks";
 import { BackLink } from "@aihot/web/components/shell/BackLink";
 // 一篇研报：机构、日期、摘要、关键数据与观点（每条附研报原话），以及到研报网站阅读原文的链接。
 import { useLoaderData } from "react-router";
@@ -53,6 +54,7 @@ export default function ResearchDetailPage() {
           <div className="mt-3 flex flex-wrap items-center gap-2 text-ui-caption-md text-ink-4">
             {r.institution && <span className="rounded-mark bg-bg-sunk px-1.5 py-0.5 text-ink-3">{r.institution}</span>}
             {r.date && <span className="num">{r.date}</span>}
+            <MemberStar target={"research:" + r.id} label={r.title} className="-my-2.5 -mr-2 ml-auto" />
           </div>
           <h1 data-page-title="" className="mt-2 text-ui-heading-lg font-semibold leading-[1.4] text-ink">{r.title}</h1>
           {r.summary && <p className="mt-4 text-ui-body leading-[1.85] text-ink-2">{r.summary}</p>}

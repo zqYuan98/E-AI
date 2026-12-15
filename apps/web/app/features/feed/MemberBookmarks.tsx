@@ -99,20 +99,33 @@ export function useMemberStar(target: string, initial = false) {
   const [pulse, setPulse] = useState(0);
   const pending = !!state?.pending.has(target);
   return {
-    on: state?.keys?.has(target) ?? initial, pending,
+    enabled: !!state, on: state?.keys?.has(target) ?? initial, pending,
     toggle: async () => { if (await state?.toggle(target)) setPulse(n => n + 1); },
     pulse,
   };
 }
 
-export function MemberStar({ target, initial, label }: { target: string; initial?: boolean; label?: string }) {
+interface StarProps { target: string; initial?: boolean; label?: string; className?: string }
+
+/** Keep the whole card clickable without putting a button inside its link. */
+export function BookmarkCard({ target, label, children }: { target: string; label: string; children: ReactNode }) {
+  return (
+    <li className="relative min-w-0">
+      {children}
+      <MemberStar target={target} label={label} className="absolute right-2 top-1.5" />
+    </li>
+  );
+}
+
+export function MemberStar({ target, initial, label, className = "" }: StarProps) {
   const star = useMemberStar(target, initial);
   const t = useT();
+  if (!star.enabled) return null;
   const action = star.on ? t("取消收藏", "Remove from Saved") : t("收藏", "Save");
   return (
     <button type="button" aria-pressed={star.on} title={action} aria-label={label ? `${action} · ${label}` : action}
       disabled={star.pending} aria-busy={star.pending} onClick={star.toggle}
-      className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-bg-sunk press disabled:opacity-40 ${star.on ? "text-accent" : "text-ink-3"}`}>
+      className={`${className} inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-bg-sunk press disabled:opacity-40 ${star.on ? "text-accent" : "text-ink-3"}`}>
       <IconBookmark size={18} filled={star.on} />
     </button>
   );

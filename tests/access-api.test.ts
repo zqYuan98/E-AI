@@ -2,7 +2,7 @@ import { gate, tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { pollFor } from "./poll.ts";
-import type { AccessPrincipal } from "@aihot/contracts/access";
+import type { AccessPrincipal, MemberBookmark } from "@aihot/contracts/access";
 import { config } from "@aihot/backend/config";
 import { closeDb, sql } from "@aihot/backend/db";
 import { passwordLogin, sessionPrincipal } from "@aihot/backend/admin/auth";
@@ -12,6 +12,9 @@ import { stopBoss } from "@aihot/backend/jobs/queue";
 import { buildApp } from "../apps/api/src/app.ts";
 import { access } from "../modules/access/server.ts";
 import { frontier } from "../modules/frontier/server.ts";
+import { opportunities } from "../modules/opportunities/server.ts";
+import { policy } from "../modules/policy/server.ts";
+import { research } from "../modules/research/server.ts";
 import { syncFeed } from "../modules/frontier/backend/sync.ts";
 import { AccessError, changeMember, createMember, loginMember, memberPrincipal } from "../modules/access/backend/members.ts";
 
@@ -20,7 +23,7 @@ config.adminPassword = "test-only admin password 123";
 config.devAdmin = null;
 process.env.SESSION_SECRET = "test-only-access-session-secret";
 let readers = 0;
-installModules([access, frontier, { name: "access-test", http: (app) => {
+installModules([access, frontier, opportunities, policy, research, { name: "access-test", http: (app) => {
   app.get("/api/access-test/read", async (req, reply) => {
     readers++;
     reply.header("Cache-Control", "public, max-age=3600").header("X-Accel-Expires", "3600").header("ETag", '"test-etag"');
@@ -503,4 +506,72 @@ test("private AI news and bookmarks follow the active account and upstream withd
   assert.equal((await save("ai:news01", true)).statusCode, 404);
   assert.equal((await save("ai:news01", false)).statusCode, 200);
   assert.deepEqual((await app.inject({ url: saved, headers })).json(), []);
+});
+
+test("one collection resolves projects, tenders, policies and research against live member visibility", async () => {
+  const member = await createMember({ username: `save-${tag()}`, password }, "admin:1");
+  const { cookie, principal } = await memberSession(member.username);
+  const url = "/api/access/bookmarks";
+  const headers = { cookie, origin: config.siteUrl, "x-csrf-token": principal.csrf };
+  const save = (key: string, saved = true) => app.inject({ method: "POST", url, headers, payload: { key, saved } });
+  const current = async () => {
+    const response = await app.inject({ url, headers });
+    assert.equal(response.statusCode, 200);
+    privateResponse(response);
+    return response.json<MemberBookmark[]>();
+  };
+  const at = new Date(Date.now() - 60_000);
+  const source = "qa-grid";
+  await sql`INSERT INTO sources (id, name, kind, tier, participation_mode) VALUES (${source}, '测试电力交易中心', 'web_list', 'T1', 'editorial')`;
+  for (const [category, title] of [["procurement","宁夏智慧工地监控设备采购招标公告"],["policy","能源监管部门印发智能巡检指导意见"],["research","智能运检行业研究报告"]] as const) {
+    const id = source + "-" + category;
+    const url = "https://example.org/" + id;
+    await sql`INSERT INTO articles (id, source_id, identity_key, url, title, body_text, body_status, published_at, timeline_at, discovered_at)
+      VALUES (${id}, ${source}, ${id}, ${url}, ${title}, '采购人：宁夏电力公司 投标截止时间：2031年12月15日9时30分 预算金额：120万元', 'ok', ${at}, ${at}, ${at})`;
+    await sql`INSERT INTO publications (article_id, source_id, title, summary, url, published_at, timeline_at, discovered_at, sort_at, eligible, channel, category, visibility)
+      VALUES (${id}, ${source}, ${title}, '测试资料摘要', ${url}, ${at}, ${at}, ${at}, ${at}, true, 'news', ${category}, 'public')`;
+  }
+  const [doc] = await sql`INSERT INTO policy_docs (doc_key, name, doc_type, level, issuers, summary, primary_article_id, primary_role)
+    VALUES ('qa-doc','电网智能巡检指导意见','指导意见','national',ARRAY['能源主管部门'],'重点关注智能巡检试点。',${source + "-policy"},'original') RETURNING id`;
+  const [report] = await sql`INSERT INTO research_reports (url, title, institution, summary, created_by)
+    VALUES ('https://example.org/report','输电线路智慧运维专题研究','电网研究院','本期研报摘要','admin:1') RETURNING id`;
+  const notice = "ecp-qa-15";
+  await sql`INSERT INTO opp_notices (id, source, title, url, status, item_count, screened)
+    VALUES (${notice}, 'ecp', '国网智慧运检项目采购批次', 'https://example.org/notice', 'parsed', 3, true)`;
+  const projects = await sql`INSERT INTO opp_items (notice_id, ordinal, project_name, package, verdict) VALUES
+    (${notice}, 1, '线路在线监测终端', '包一', 'relevant'),
+    (${notice}, 2, '线路在线监测终端', '包二', 'maybe'),
+    (${notice}, 3, '配套耗材', '包三', 'irrelevant') RETURNING id::text, package`;
+  const projectsByPackage = new Map(projects.map(p => [p.package, p.id]));
+  const first = projectsByPackage.get("包一")!, second = projectsByPackage.get("包二")!;
+  const keys = [`opportunity:${first}`, `opportunity:${second}`, "item:qa-grid-procurement", "item:qa-grid-policy",
+    "item:qa-grid-research", `policy:${doc!.id}`, `research:${report!.id}`];
+  for (const key of [...keys, ...keys]) assert.equal((await save(key)).statusCode, 200, key);
+  const rows = await current();
+  assert.equal(rows.length, keys.length);
+  const targets = new Map(rows.map(row => [row.key, row.target]));
+  for (const id of [first, second]) assert.equal(targets.get("opportunity:" + id)?.href, `/opportunities/${notice}#item-${id}`);
+  assert.match(targets.get("opportunity:" + first)!.title, /包一/);
+  assert.match(targets.get("opportunity:" + second)!.title, /包二/);
+  for (const category of ["procurement", "policy", "research"]) {
+    const item = targets.get("item:qa-grid-" + category);
+    assert.equal(item?.category, category);
+    assert.equal(item?.href, "/items/qa-grid-" + category);
+  }
+  assert.equal(targets.get("policy:" + doc!.id)?.href, "/policy/" + doc!.id);
+  assert.equal(targets.get("research:" + report!.id)?.href, "/research/" + report!.id);
+  for (const invalid of ["opportunity:99999999999999999999", "policy:abc", "research:01"]) assert.equal((await save(invalid)).statusCode, 404);
+  await sql`UPDATE research_reports SET title = '修订后的研报' WHERE id = ${report!.id}`;
+  assert.equal((await current()).find(row => row.key === "research:" + report!.id)?.target?.title, "修订后的研报");
+  await sql`DELETE FROM opp_items WHERE id = ${first}`;
+  await sql`UPDATE research_reports SET hidden = true WHERE id = ${report!.id}`;
+  await sql`UPDATE policy_docs SET hidden = true WHERE id = ${doc!.id}`;
+  assert.equal((await current()).find(row => row.key === "policy:" + doc!.id)?.target, null);
+  await sql`UPDATE policy_docs SET hidden = false WHERE id = ${doc!.id}`;
+  await sql`UPDATE publications SET visibility = 'withdrawn' WHERE source_id = ${source}`;
+  const remaining = await current();
+  assert.deepEqual(remaining.filter(r => r.target).map(r => r.key), ["opportunity:" + second]);
+  assert.equal((await save("research:" + report!.id)).statusCode, 404);
+  for (const key of keys) assert.equal((await save(key, false)).statusCode, 200);
+  assert.deepEqual(await current(), []);
 });

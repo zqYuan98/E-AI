@@ -270,6 +270,13 @@ export interface Previewer {
  */
 export type TableRetentionClass = "bounded" | "core" | "pending_removal";
 
+/** Match only canonical positive PostgreSQL IDs. Unknown keys must never cause a cast error. */
+export function bookmarkIds(keys: string[], kind: string): string[] {
+  const prefix = kind + ":";
+  return keys.filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length))
+    .filter(id => /^[1-9][0-9]{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n);
+}
+
 export interface ServerModule {
   /** Resolve saved keys to currently readable items without persisting a second copy. */
   bookmarks?: (keys: string[]) => Promise<BookmarkTarget[]>;

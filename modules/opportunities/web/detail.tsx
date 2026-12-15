@@ -1,14 +1,15 @@
+import { MemberStar } from "@aihot/web/features/feed/MemberBookmarks";
 import { BackLink } from "@aihot/web/components/shell/BackLink";
 // 一份招采公告：公告信息、解析情况、从公告正文抽出的要素（预算、时间、通用资格业绩要求），筛出的相关和待确认项目逐个写全
 // （锚点 item-<id>，列表点进来定位到这里）：资质、业绩、人员要求逐条列出并标出和我司资质的对比结果，其余项目只列名称和包。
-import { useLoaderData } from "react-router";
+import { useLoaderData, useLocation } from "react-router";
 import { cachedPage, loadOr404 } from "@aihot/web/lib/api.server";
 import { pageMeta } from "@aihot/web/lib/seo";
 import { AsideCard, ReadingLayout } from "@aihot/web/components/ui/Page";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import type { Screen } from "@aihot/web/components/shell/screens";
 import { IconExternal } from "@aihot/web/components/icons";
-import { VERDICT_LABELS, type NoticeDetails, type OpportunityItem, type OpportunityNoticeDetail, type RequirementKind } from "../types.ts";
+import { projectLabel, VERDICT_LABELS, type NoticeDetails, type OpportunityItem, type OpportunityNoticeDetail, type RequirementKind } from "../types.ts";
 import { EntityList, ExpiredTag, MAYBE_HINT, MatchTag, NOTICE_STATUS_NOTES, Requirements, VerdictTag, ceilingText } from "./parts.tsx";
 
 export const handle: Screen = { tab: "opportunities" };
@@ -119,6 +120,7 @@ function Item({ o }: { o: OpportunityItem }) {
         <MatchTag match={o.match} />
         {o.expired && <ExpiredTag />}
         {o.line && <span className="text-accent">#{o.line}</span>}
+        <MemberStar target={"opportunity:" + o.id} label={projectLabel(o.projectName || o.packageName || o.noticeTitle, o.packageLabel)} className="-my-2.5 -mr-2 ml-auto" />
       </div>
       <h3 className="mt-2 break-words text-ui-body-lg font-semibold leading-[1.5] text-ink">{o.projectName || o.packageName || "（原表没写项目名）"}</h3>
       {pkg && <p className="mt-0.5 break-words text-ui-caption-lg text-ink-3">{pkg}</p>}
@@ -159,6 +161,7 @@ function Item({ o }: { o: OpportunityItem }) {
 
 export default function OpportunityDetail() {
   const { notice: n, items, others } = useLoaderData<typeof loader>();
+  const { hash } = useLocation();
   const note = NOTICE_STATUS_NOTES[n.status];
   const official = n.url && (
     <a href={n.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-ui-label text-accent hover:underline">
@@ -218,14 +221,15 @@ export default function OpportunityDetail() {
           </section>
 
           {others.length > 0 && (
-            <details className="mt-6 rounded-panel border border-line px-4 py-3">
+            <details open={others.some(o => hash === `#item-${o.id}`)} className="mt-6 rounded-panel border border-line px-4 py-3">
               <summary className="cursor-pointer text-ui-label-lg font-medium text-ink-2">本批次其余 {others.length} 个项目</summary>
               <p className="mt-2 text-ui-caption text-ink-4">没筛进来的项目只列名称；需要细看请打开原公告。</p>
               <ul className="mt-2 divide-y divide-line text-ui-label">
                 {others.map((o) => (
-                  <li key={o.id} className="flex min-w-0 items-baseline justify-between gap-3 py-1.5">
+                  <li key={o.id} id={`item-${o.id}`} className="flex min-w-0 scroll-mt-20 items-center gap-2 py-1.5 target:bg-bg-sunk">
                     <span className="min-w-0 break-words text-ink-2">{[o.projectName || "（未写项目名）", o.packageLabel].filter(Boolean).join(" · ")}</span>
-                    <span className="shrink-0 text-ui-caption text-ink-4">{VERDICT_LABELS[o.verdict]}</span>
+                    <span className="ml-auto shrink-0 text-ui-caption text-ink-4">{VERDICT_LABELS[o.verdict]}</span>
+                    <MemberStar target={"opportunity:" + o.id} label={projectLabel(o.projectName || n.title, o.packageLabel)} />
                   </li>
                 ))}
               </ul>

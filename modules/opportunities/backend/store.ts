@@ -1,7 +1,9 @@
 // 项目商机的存取：采集服务发现的公告、附件拆出的项目、页面和后台读的形状。时间、金额照抄来源原文。
+import { bookmarkIds } from "@aihot/backend/modules";
+import type { BookmarkTarget } from "@aihot/contracts/access";
 import { sql } from "@aihot/backend/db";
 import { beijingAt } from "@aihot/contracts/time";
-import { SOURCE_NAMES } from "../types.ts";
+import { projectHref, projectLabel, SOURCE_NAMES } from "../types.ts";
 import type {
   CeilingKind, FetcherNotice, FetcherResult, NoticeDetails, OpportunityCard, OpportunityItem, OpportunityListResponse,
   OpportunityNotice, OpportunityNoticeDetail, PlatformOption, SourceKey, Verdict,
@@ -311,6 +313,22 @@ export async function noticeDetail(id: string, now = new Date()): Promise<Opport
     others: items.filter((i) => i.verdict !== "relevant" && i.verdict !== "maybe")
       .map((i) => ({ id: i.id, projectName: i.project_name, packageLabel: packageLabel(i), verdict: i.verdict })),
   };
+}
+
+/** A notice can have several projects and packages. Resolve each saved row independently, including closed bids. */
+export async function bookmarks(keys: string[]): Promise<BookmarkTarget[]> {
+  const ids = bookmarkIds(keys, "opportunity");
+  if (!ids.length) return [];
+  const projects = await sql<Pick<CardRow, "id" | "notice_id" | "project_name" | "section" | "section_name" | "package" | "subpackage"
+    | "notice_title" | "source" | "source_name">[]>`
+    SELECT i.id::text AS id, i.notice_id, i.project_name, i.section, i.section_name, i.package, i.subpackage,
+      n.title AS notice_title, n.source, n.source_name
+    FROM opp_items i JOIN opp_notices n ON n.id = i.notice_id WHERE i.id = ANY(${ids}::bigint[])`;
+  return projects.map(i => ({
+    key: "opportunity:" + i.id, title: projectLabel(i.project_name || i.notice_title, packageLabel(i)), source: sourceName(i),
+    summary: i.project_name && i.notice_title !== i.project_name ? i.notice_title : null,
+    href: projectHref(i.notice_id, i.id),
+  }));
 }
 
 export async function recentNotices(limit = 50) {

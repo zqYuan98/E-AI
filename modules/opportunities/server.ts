@@ -14,7 +14,7 @@ import { fetcherUrl } from "./backend/fetcher.ts";
 import { createGroup, deleteGroup, listGroups, updateGroup } from "./backend/groups.ts";
 import { pushEnabled, pushSheet, pushTest } from "./backend/push.ts";
 import { discoverCycle, processCycle, requestRun } from "./backend/run.ts";
-import { counts, exportOpportunities, readerLists, listOpportunities, listPlatforms, noticeDetail, recentNotices, retention, retryNotice, type ListQuery } from "./backend/store.ts";
+import { bookmarks, counts, exportOpportunities, readerLists, listOpportunities, listPlatforms, noticeDetail, recentNotices, retention, retryNotice, type ListQuery } from "./backend/store.ts";
 import type { OpportunityAdmin } from "./types.ts";
 
 const bodyOf = (req: { body: unknown }) => (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
@@ -27,7 +27,7 @@ const listQuery = (req: { query: unknown }): ListQuery => {
 export const opportunities: ServerModule = {
   name: "opportunities",
   tables: { opp_notices: "bounded", opp_items: "bounded", opp_pushes: "core", opp_push_groups: "core", opp_company_quals: "core" },
-  readerLists,
+  readerLists, bookmarks,
   models: { opportunities: { label: "投标商机（筛出与公司业务对得上的项目，抽公告要素，比对我司资质）", env: "OPPORTUNITIES_MODEL", purposes: ["opportunity_screen", "opportunity_details", "opportunity_match"] } },
   schedules: [
     { name: "opportunities.discover", cron: "4,24,44 * * * *", run: discoverCycle, missed: "skip", when: () => fetcherUrl() !== null },

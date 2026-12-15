@@ -1,4 +1,5 @@
 // 研报库列表：搜索标题、机构、摘要和要点，按主题筛选。研报原文在研报网站上看，站内只有摘要和要点。
+import { BookmarkCard } from "@aihot/web/features/feed/MemberBookmarks";
 import { Form, useNavigation, useLoaderData, useSearchParams } from "react-router";
 import { SITE } from "@aihot/site";
 import { loadOr404, cachedPage } from "@aihot/web/lib/api.server";
@@ -25,8 +26,8 @@ export function meta() {
 
 function Card({ r }: { r: ResearchCard }) {
   return (
-    <IntentLink to={`/research/${r.id}`} className="card card-hover block px-5 py-4">
-      <div className="flex flex-wrap items-center gap-2 text-ui-caption-md text-ink-4">
+    <IntentLink to={`/research/${r.id}`} className="card card-hover block h-full px-5 py-4">
+      <div className="flex min-h-5 flex-wrap items-center gap-2 pr-9 text-ui-caption-md text-ink-4">
         {r.institution && <span className="rounded-mark bg-bg-sunk px-1.5 py-0.5 text-ink-3">{r.institution}</span>}
         {r.date && <span className="num">{r.date}</span>}
         {r.pointCount > 0 && <span>{r.pointCount} 条要点</span>}
@@ -87,7 +88,11 @@ export default function ResearchList() {
           </EmptyState>
         ) : (
           <ul className="grid gap-3 lg:grid-cols-2">
-            {reports.map((r) => <li key={r.id}><Card r={r} /></li>)}
+            {reports.map(r => (
+              <BookmarkCard key={r.id} target={"research:" + r.id} label={r.title}>
+                <Card r={r} />
+              </BookmarkCard>
+            ))}
           </ul>
         )}
       </section>

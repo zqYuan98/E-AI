@@ -6,7 +6,7 @@ import { adminHandler } from "../../apps/api/src/routes/admin-auth.ts";
 import { extractPending } from "./backend/extract.ts";
 import { processImports } from "./backend/import.ts";
 import { deleteDoc, importUrls, policyAdmin, reextractDoc, retryImport, setDocHidden } from "./backend/admin.ts";
-import { readerLists, listPolicies, loadPolicy } from "./backend/read.ts";
+import { bookmarks, readerLists, listPolicies, loadPolicy } from "./backend/read.ts";
 
 const idOf = (req: { params: unknown }) => {
   const id = Number((req.params as { id: string }).id);
@@ -20,7 +20,7 @@ const CACHE = "public, max-age=300, s-maxage=300";
 export const policy: ServerModule = {
   name: "policy",
   tables: { policy_docs: "core", policy_links: "core", policy_imports: "core" },
-  readerLists,
+  readerLists, bookmarks,
   models: { policy: { label: "政策规划抽取（是否政策规划文件、文号日期、目标指标、重点任务、AI 条款）", env: "POLICY_MODEL", purposes: ["policy_extract"] } },
   schedules: [
     { name: "policy.extract", cron: "7,22,37,52 * * * *", run: extractPending, missed: "skip" },

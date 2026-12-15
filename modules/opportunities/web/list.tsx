@@ -2,6 +2,7 @@
 // 业务口径筛过，默认看相关和待确认的。可按来源平台、业务方向和搜索词筛选，卡片或表格两种看法，表格可导出 Excel；
 // 每个项目都列出资质、业绩、人员要求和与我司资质的匹配度。点开到所在批次的详情，定位到这一项。
 // ?sheet= 是钉钉信息表消息里的链接：只列那一期推过的项目，表格看。
+import { BookmarkCard, MemberStar } from "@aihot/web/features/feed/MemberBookmarks";
 import { useHiddenPaths } from "@aihot/web/lib/access";
 import { Form, useSearchParams, useLoaderData, useNavigation, type ShouldRevalidateFunction } from "react-router";
 import { loadOr404, cachedPage } from "@aihot/web/lib/api.server";
@@ -11,7 +12,7 @@ import { EmptyState } from "@aihot/web/components/ui/Page";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import type { Screen } from "@aihot/web/components/shell/screens";
 import { Pagination } from "@aihot/web/features/feed/DayList";
-import type { OpportunityCard, OpportunityListResponse } from "../types.ts";
+import { projectHref, projectLabel, type OpportunityCard, type OpportunityListResponse } from "../types.ts";
 import { ExpiredTag, MAYBE_HINT, MatchTag, Requirements, VerdictTag, ceilingText, keyFacts } from "./parts.tsx";
 
 export const handle: Screen = { tab: "opportunities", name: "商机" };
@@ -103,22 +104,22 @@ function Chip({ to, active, children }: { to: string; active: boolean; children:
   );
 }
 
-const itemHref = (o: OpportunityCard) => `/opportunities/${encodeURIComponent(o.noticeId)}#item-${o.id}`;
+const projectTitle = (o: OpportunityCard) => o.projectName || o.packageName || o.noticeTitle;
 
 function Card({ o }: { o: OpportunityCard }) {
   const facts = keyFacts(o);
   const pkg = [o.packageLabel, o.packageName].filter(Boolean).join(" · ");
   const where = [o.buyer, o.location].filter(Boolean).join(" · ");
   return (
-    <IntentLink to={itemHref(o)} className={`card card-hover block h-full px-5 py-4 ${o.expired ? "opacity-70" : ""}`}>
-      <div className="flex flex-wrap items-center gap-2 text-ui-caption-md text-ink-4">
+    <IntentLink to={projectHref(o.noticeId, o.id)} className={`card card-hover block h-full px-5 py-4 ${o.expired ? "opacity-70" : ""}`}>
+      <div className="flex min-h-5 flex-wrap items-center gap-2 pr-9 text-ui-caption-md text-ink-4">
         <VerdictTag verdict={o.verdict} />
         <MatchTag match={o.match} />
         {o.expired && <ExpiredTag />}
         {o.line && <span className="text-accent">#{o.line}</span>}
         <span>{o.sourceName}</span>
       </div>
-      <h3 className="mt-2 break-words text-ui-body-plus font-semibold leading-[1.5] text-ink">{o.projectName || o.packageName || o.noticeTitle}</h3>
+      <h3 className="mt-2 break-words text-ui-body-plus font-semibold leading-[1.5] text-ink">{projectTitle(o)}</h3>
       {pkg && <p className="mt-0.5 break-words text-ui-caption-lg text-ink-3">{pkg}</p>}
       {where && <p className="mt-0.5 break-words text-ui-caption-lg text-ink-3">{where}</p>}
       {o.scopeExcerpt && <p className="mt-1.5 line-clamp-2 break-words text-ui-label leading-[1.7] text-ink-2">{o.scopeExcerpt}</p>}
@@ -167,9 +168,10 @@ function Table({ items }: { items: OpportunityCard[] }) {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <VerdictTag verdict={o.verdict} />
                     {o.expired && <ExpiredTag />}
+                    <MemberStar target={"opportunity:" + o.id} label={projectLabel(projectTitle(o), o.packageLabel)} className="-my-2.5 -mr-2 ml-auto" />
                   </div>
-                  <IntentLink to={itemHref(o)} className="mt-1 block break-words font-semibold leading-[1.5] text-ink hover:text-accent">
-                    {o.projectName || o.packageName || o.noticeTitle}
+                  <IntentLink to={projectHref(o.noticeId, o.id)} className="mt-1 block break-words font-semibold leading-[1.5] text-ink hover:text-accent">
+                    {projectTitle(o)}
                   </IntentLink>
                   <p className="mt-0.5 break-words text-ink-3">{[o.buyer, o.location].filter(Boolean).join(" · ")}</p>
                   <p className="mt-0.5 break-words text-ui-caption-md text-ink-4">{[o.sourceName, o.line && `#${o.line}`].filter(Boolean).join(" · ")}</p>
@@ -303,7 +305,11 @@ export default function OpportunityList() {
               <Table items={data.items} />
             ) : (
               <ul className="grid gap-3 lg:grid-cols-2">
-                {data.items.map((o) => <li key={o.id} className="min-w-0"><Card o={o} /></li>)}
+                {data.items.map(o => (
+                  <BookmarkCard key={o.id} target={"opportunity:" + o.id} label={projectLabel(projectTitle(o), o.packageLabel)}>
+                    <Card o={o} />
+                  </BookmarkCard>
+                ))}
               </ul>
             )}
           </>

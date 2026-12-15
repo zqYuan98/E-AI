@@ -1,5 +1,7 @@
 // 研报库的存取：批量导入（后台粘贴 JSON 或单篇填写）、站内列表与详情、后台的隐藏和删除。每次改动写审计记录。
 // 只存元数据、摘要和带原话的要点；摘录有长度上限，不存全文和 PDF。
+import { bookmarkIds } from "@aihot/backend/modules";
+import type { BookmarkTarget } from "@aihot/contracts/access";
 import { z } from "zod";
 import { sql } from "@aihot/backend/db";
 import { audit } from "@aihot/backend/audit";
@@ -79,6 +81,16 @@ export async function listReports(f: { q?: string; topic?: string }): Promise<Re
 export async function loadReport(id: number): Promise<ResearchDetail | null> {
   const [r] = await sql<Row[]>`SELECT ${columns} FROM research_reports WHERE id = ${id} AND NOT hidden`;
   return r ? { ...card(r), url: r.url, points: r.points } : null;
+}
+
+export async function bookmarks(keys: string[]): Promise<BookmarkTarget[]> {
+  const ids = bookmarkIds(keys, "research");
+  if (!ids.length) return [];
+  const reports = await sql<Pick<Row, "id" | "title" | "institution" | "summary">[]>`
+    SELECT id, title, institution, summary FROM research_reports WHERE id = ANY(${ids}::bigint[]) AND NOT hidden`;
+  return reports.map(r => ({
+    key: "research:" + r.id, title: r.title, source: r.institution, summary: r.summary, href: "/research/" + r.id,
+  }));
 }
 
 export async function researchAdmin() {

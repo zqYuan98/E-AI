@@ -1,3 +1,4 @@
+import { BookmarkCard, MemberStar } from "@aihot/web/features/feed/MemberBookmarks";
 import { useHiddenPaths } from "@aihot/web/lib/access";
 // 政策文件库列表：按发文层级、类型、AI 相关程度筛选；上方是国家和两网的关键目标对照表。
 import { Form, useNavigation, useLoaderData, useSearchParams } from "react-router";
@@ -54,8 +55,8 @@ function Chips({ name, options }: { name: (typeof KEYS)[number]; options: Array<
 
 function DocCard({ d }: { d: PolicyDocCard }) {
   return (
-    <IntentLink to={`/policy/${d.id}`} className="card card-hover block px-5 py-4">
-      <div className="flex flex-wrap items-center gap-2 text-ui-caption-md">
+    <IntentLink to={`/policy/${d.id}`} className="card card-hover block h-full px-5 py-4">
+      <div className="flex min-h-5 flex-wrap items-center gap-2 pr-9 text-ui-caption-md">
         <span className="rounded-mark bg-bg-sunk px-1.5 py-0.5 text-ink-3">{levelLabel(d.level)}</span>
         <span className="rounded-mark bg-bg-sunk px-1.5 py-0.5 text-ink-3">{d.docType}</span>
         <span className={`rounded-mark px-1.5 py-0.5 ${AI_TONE[d.aiRelevance]}`}>{aiLabel(d.aiRelevance)}</span>
@@ -141,7 +142,10 @@ export default function PolicyList() {
                     </td>
                     <td className="px-4 py-2 align-top font-semibold text-ink">{t.value}</td>
                     <td className="px-4 py-2 align-top">
-                      <IntentLink to={`/policy/${t.docId}`} className="line-clamp-1 text-accent hover:underline">{t.docName}</IntentLink>
+                      <div className="flex items-center gap-1">
+                        <IntentLink to={`/policy/${t.docId}`} className="line-clamp-1 text-accent hover:underline">{t.docName}</IntentLink>
+                        <MemberStar target={"policy:" + t.docId} label={t.docName} className="-my-2 ml-auto" />
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -162,9 +166,9 @@ export default function PolicyList() {
         ) : (
           <ul className="mt-3 grid gap-3 lg:grid-cols-2">
             {docs.map((d) => (
-              <li key={d.id}>
+              <BookmarkCard key={d.id} target={"policy:" + d.id} label={d.name}>
                 <DocCard d={d} />
-              </li>
+              </BookmarkCard>
             ))}
           </ul>
         )}

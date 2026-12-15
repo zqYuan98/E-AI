@@ -6,6 +6,8 @@
 
 /** A live view of saved content. The bookmark itself only stores the key. */
 export interface BookmarkTarget {
+  /** Article categories let the same bookmark follow the article across lists and its detail page. */
+  category?: string;
   key: string;
   title: string;
   source: string;

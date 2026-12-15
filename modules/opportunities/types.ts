@@ -143,6 +143,14 @@ export interface OpportunityCard {
   noticeUrl: string;
 }
 
+export function projectLabel(title: string, pkg: string) {
+  return [title, pkg].filter(Boolean).join(" · ");
+}
+
+export function projectHref(noticeId: string, id: string) {
+  return `/opportunities/${encodeURIComponent(noticeId)}#item-${id}`;
+}
+
 export interface OpportunityItem extends OpportunityCard {
   scope: string;
   budget: string;

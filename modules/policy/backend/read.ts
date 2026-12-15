@@ -1,5 +1,7 @@
 // 政策文件库的读取：列表（带筛选）、关键目标对照表（只收写明目标年份的）、单份文件的详情和它的原文、解读、报道。
 // 资料在公开层被撤回的，不出现在“相关报道”里；主资料被撤回的文件整份不出现。能在站内打开的报道给出站内地址。
+import { bookmarkIds } from "@aihot/backend/modules";
+import type { BookmarkTarget } from "@aihot/contracts/access";
 import { sql } from "@aihot/backend/db";
 import { listedCondition } from "@aihot/backend/publication/scope";
 import { POLICY_LEVELS, POLICY_TYPES, type AiRelevance, type PolicyDocCard, type PolicyDocDetail, type PolicyLevel, type PolicyListResponse, type PolicyTarget, type PolicyTargetRow, type PolicyType } from "../types.ts";
@@ -68,4 +70,15 @@ export async function loadPolicy(id: number): Promise<PolicyDocDetail | null> {
 
 export function readerLists() {
   return { "/policy": sql`SELECT 1 FROM policy_docs d JOIN articles a ON a.id = d.primary_article_id WHERE ${visible}` };
+}
+
+export async function bookmarks(keys: string[]): Promise<BookmarkTarget[]> {
+  const ids = bookmarkIds(keys, "policy");
+  if (!ids.length) return [];
+  const docs = await sql<Pick<DocRow, "id" | "name" | "issuers" | "summary">[]>`
+    SELECT d.id, d.name, d.issuers, d.summary FROM policy_docs d JOIN articles a ON a.id = d.primary_article_id
+    WHERE d.id = ANY(${ids}::bigint[]) AND ${visible}`;
+  return docs.map(d => ({
+    key: "policy:" + d.id, title: d.name, source: d.issuers.join("、"), summary: d.summary, href: "/policy/" + d.id,
+  }));
 }
