@@ -4,9 +4,10 @@ import { access } from "@aihot/access/server";
 import { channels } from "@aihot/channels/server";
 import { opportunities } from "@aihot/opportunities/server";
 import { policy } from "@aihot/policy/server";
+import { tender } from "@aihot/tender/server";
 import { research } from "@aihot/research/server";
 import { tenders } from "@aihot/tenders/server";
 import { usage } from "@aihot/usage/server";
 import { wechat } from "@aihot/wechat/server";
 
-export const SERVER_MODULES: readonly ServerModule[] = [access, opportunities, channels, policy, research, tenders, usage, wechat];
+export const SERVER_MODULES: readonly ServerModule[] = [access, opportunities, tender, channels, policy, research, tenders, usage, wechat];

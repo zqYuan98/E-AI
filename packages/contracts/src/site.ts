@@ -152,6 +152,8 @@ export interface SiteItemDetail extends ItemSummary {
   group: GroupInfo | null;
   hasTranslation: boolean;
   bodyLanguage: "zh" | "original";
+  /** What the site's modules add about this report, by module name (backend ServerModule.item). */
+  modules?: Record<string, unknown>;
 }
 
 /** A fact's public reports under the list's filters: what "另外 N 家也报道了" opens. */

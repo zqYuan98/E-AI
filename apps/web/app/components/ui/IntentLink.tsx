@@ -40,7 +40,7 @@ export function IntentLink({ onPointerDown, onTouchStart, onTouchMove, onTouchEn
   };
   const cancel = () => { clear(); setPressedOn(null); };
   useEffect(() => { cancel(); return clear; }, [props.to]);
-  return <><Link {...props} reloadDocument={!!ACCESS || props.reloadDocument} prefetch="none"
+  return <><Link {...props} prefetch="none"
     onPointerDown={(e) => {
       onPointerDown?.(e);
       if (!e.defaultPrevented && e.pointerType !== "touch" && e.button === 0) setPressedOn(location.key);

@@ -6,7 +6,8 @@ import { access } from "@aihot/access/module";
 import { channels } from "@aihot/channels/module";
 import { opportunities } from "@aihot/opportunities/module";
 import { policy } from "@aihot/policy/module";
+import { tender } from "@aihot/tender/module";
 import { research } from "@aihot/research/module";
 import { usage } from "@aihot/usage/module";
 
-export const MODULES: readonly ModuleDeclaration[] = [access, opportunities, channels, policy, research, usage];
+export const MODULES: readonly ModuleDeclaration[] = [access, opportunities, tender, channels, policy, research, usage];
