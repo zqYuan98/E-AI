@@ -73,7 +73,7 @@ function Brief({ data }: { data: Edition & { path: string } }) {
       } else {
         const result = await post(path, { action: "follow", key: item.key, on: !following.includes(item.key) });
         setFollowing(result.following);
-        setNote(result.following.includes(item.key) ? "已标记，可在钉钉订阅里继续跟进。" : "已取消跟进。");
+        setNote(result.following.includes(item.key) ? "已加入本期关注。认领后可登记团队进度。" : "已取消关注。");
       }
     } catch { setNote("未能保存，请刷新页面后重试。"); }
     finally { setPending(""); }
@@ -90,7 +90,7 @@ function Brief({ data }: { data: Edition & { path: string } }) {
     return <article key={item.key} className="py-3">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="mb-1 text-ui-label text-ink-3">{channels[item.kind]} · {item.source}
+          <p className="mb-1 text-ui-label text-ink-3">{item.why || channels[item.kind]} · {item.source}
             {due && <span className="ml-2 text-hot">{beijingDate(due).slice(5)} {beijingTime(due).slice(0, 5)} 截止</span>}</p>
           <h2 className="break-words text-ui-body font-semibold leading-snug hover:text-accent">
             {!item.href ? item.title : item.external
@@ -102,8 +102,9 @@ function Brief({ data }: { data: Edition & { path: string } }) {
       </div>
       {item.summary && <p className="mt-1 line-clamp-2 break-words text-ui-body-sm text-ink-2">{item.summary}</p>}
       {item.kind === "project" && <div className="mt-2 flex flex-wrap items-center gap-3 text-ui-label">
+        <Link className="press inline-flex min-h-9 items-center font-semibold text-accent" to={"/market?target=" + encodeURIComponent(item.key)}>认领与进度 →</Link>
         <button disabled={!!pending} className="press min-h-9 rounded-full bg-accent-soft px-3 font-medium text-accent" aria-pressed={on}
-          onClick={() => act(item)}>{pending === item.key ? "正在保存…" : on ? "已跟进 · 取消" : "我来跟进"}</button>
+          onClick={() => act(item)}>{pending === item.key ? "正在保存…" : on ? "已关注 · 取消" : "关注本项"}</button>
         {item.line && data.lines.includes(item.line) && <button className="press min-h-9 text-ink-3 hover:text-accent" disabled={!!pending}
           onClick={() => act(item, true)}>{muted.includes(item.line) ? "恢复" : "少推"}“{item.line}”</button>}
       </div>}

@@ -1,4 +1,6 @@
 import { SITE, SOURCE_DEFAULTS } from "@aihot/site";
+import { ACCESS } from "../../lib/access";
+import { adminGet } from "../../lib/admin.server";
 import { useState } from "react";
 import type { Route } from "./+types/source-new";
 import type { AdminSourceCreated, AdminSourcePreview } from "@aihot/contracts/admin";
@@ -20,13 +22,23 @@ const TEMPLATES: Record<string, Record<string, unknown>> = {
 };
 const template = (kind: string) => JSON.stringify(TEMPLATES[kind] ?? {}, null, 2);
 
-export default function NewSource() {
+export async function loader({ request }: Route.LoaderArgs) {
+  const id = new URL(request.url).searchParams.get("request");
+  if (!ACCESS || !id || !/^\d+$/.test(id)) return null;
+  const queue = await adminGet<{ requests: { id: number; address: string; name: string }[] }>(request, "/api/admin/briefings/market");
+  return queue.requests.find(r => r.id === Number(id)) ?? null;
+}
+
+export default function NewSource({ loaderData: proposal }: Route.ComponentProps) {
+  const kind = proposal && !/(?:rss|feed|\.xml)(?:[/?]|$)/i.test(proposal.address) ? "web_list" : "rss";
   const navigate = useNavigate();
   const { run, pending } = useAdminAction();
-  const [form, setForm] = useState({ id: "", name: "", kind: "rss", tier: "T2", selection_class: "", participation_mode: "editorial", interval_minutes: 30, site_fulltext: SOURCE_DEFAULTS.siteFulltext, syndicate_fulltext: false, tags: "" });
-  const [config, setConfig] = useState(JSON.stringify(TEMPLATES.rss, null, 2));
+  const [form, setForm] = useState({ id: proposal ? "watch-" + proposal.id : "", name: proposal?.name ?? "", kind, tier: "T2", selection_class: "", participation_mode: "editorial", interval_minutes: 30, site_fulltext: SOURCE_DEFAULTS.siteFulltext, syndicate_fulltext: false, tags: "" });
+  const [config, setConfig] = useState(() => !proposal ? template("rss") : JSON.stringify(kind === "rss" ? { feedUrl: proposal.address } :
+    { ...TEMPLATES.web_list, url: proposal.address, baseUrl: new URL(proposal.address).origin, allowUrlPrefixes: [new URL(proposal.address).origin + "/"] }, null, 2));
   const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<AdminSourcePreview | null>(null);
+  const [checked, setPreview] = useState<{ id: string; kind: string; config: string; result: AdminSourcePreview } | null>(null);
+  const preview = checked && checked.id === form.id && checked.kind === form.kind && checked.config === config ? checked.result : null;
   const [duplicate, setDuplicate] = useState<{ id: string; name: string } | null>(null);
   // A type picked while the config holds edits: switching would replace them with the new type's template.
   const [kindAsked, setKindAsked] = useState<string | null>(null);
@@ -57,6 +69,7 @@ export default function NewSource() {
 
   return (
     <AdminPage title="新建信源" subtitle="先判重、先预览：优先 RSS/JSON 等稳定协议；首抓成功且有真实条目才算接入完成。一手身份要有运营主体或官方交叉链接证据。">
+      {proposal && <p className="mb-4 break-all text-ui-label-lg text-ink-2">申请地址 {proposal.address} · 请核对来源授权、选择器和标签，预览成功后再创建并<Link className="text-accent" to="/admin/briefings/market">返回关联申请</Link>。</p>}
       <div className="grid gap-5 xl:grid-cols-[1fr_420px]">
         <Card title="信源定义">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -130,8 +143,9 @@ export default function NewSource() {
               onClick={async () => {
                 const c = parsed();
                 if (!c) return;
+                setPreview(null);
                 const r = await run<AdminSourcePreview>("POST", "/api/admin/sources/preview", { id: form.id || "draft", kind: form.kind, config: c }, { label: "preview", revalidate: false });
-                if (r) setPreview(r);
+                if (r) setPreview({ id: form.id, kind: form.kind, config, result: r });
               }}
             >
               预览抓取
@@ -139,7 +153,7 @@ export default function NewSource() {
             <Button
               tone="primary"
               busy={pending === "create"}
-              disabled={!form.id || !form.name}
+              disabled={!form.id || !form.name || (!!proposal && !preview?.count)}
               onClick={async () => {
                 const c = parsed();
                 if (!c) return;
@@ -150,7 +164,7 @@ export default function NewSource() {
                   { label: "create", revalidate: false },
                 );
                 if (!r) return;
-                if (r.created) navigate(`/admin/sources/${encodeURIComponent(r.source.id)}`);
+                if (r.created) navigate(proposal ? "/admin/briefings/market?request=" + proposal.id + "&source=" + encodeURIComponent(r.source.id) : `/admin/sources/${encodeURIComponent(r.source.id)}`);
                 else setDuplicate(r.duplicate);
               }}
             >

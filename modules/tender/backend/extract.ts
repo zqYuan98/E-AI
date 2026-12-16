@@ -9,7 +9,7 @@ import type { Moment, Quoted, TenderFacts, TenderStage } from "../types.ts";
 
 export type { Moment, Quoted, TenderFacts, TenderStage };
 
-export const EXTRACTOR_VERSION = 2;
+export const EXTRACTOR_VERSION = 3;
 
 export interface TenderInput {
   /** 原文标题（不是改写后的标题）。 */
@@ -392,7 +392,10 @@ export function stageOf(title: string, tags: readonly string[] = []): TenderStag
 export function extractTender(input: TenderInput): TenderFacts {
   const title = normalize(input.title);
   const text = normalize(input.text ?? "");
-  const stage = stageOf(title, input.tags);
+  const initial = stageOf(title, input.tags);
+  // 南网部分列表简称“中标公示”，原文开头才写明是候选人公示。
+  const stage = initial === "award" && !/(?:中标|成交|中选)结果/.test(title.replace(/\s/g, "")) &&
+    /(?:中标|成交|中选)候选人(?:名单)?公示[（(](?:项目|采购|招标)编号/.test(text.slice(0, 240).replace(/\s/g, "")) ? "candidate" : initial;
   const open = stage === "tender" || stage === "change" || stage === null;
   const result = stage === "award" || stage === "candidate";
   const delegated = delegation(text);

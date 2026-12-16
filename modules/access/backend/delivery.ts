@@ -3,6 +3,7 @@ import { config, credential } from "@aihot/backend/config";
 import { sql } from "@aihot/backend/db";
 import { beijingDate } from "@aihot/contracts/time";
 import { accessToken, dingtalkLogin } from "./dingtalk.ts";
+import { assignments } from "./pipeline.ts";
 import { areas, audience, type Rule } from "./areas.ts";
 import { digest, eligible, entry, monday, personal, stories, type Slot, type Story } from "./plan.ts";
 import type { Entry, Supply } from "./feed.ts";
@@ -34,12 +35,14 @@ export async function sendBriefs(s: Supply, now: Date, slot: Slot, sendPersonal 
   const day = beijingDate(now);
   const [rules, readers] = await Promise.all([areas(), audience(s)]);
   const active = rules.filter(a => a.enabled);
-  if (!active.length && !readers.some(r => r.settings.frequency === "daily" || r.settings.frequency === "weekly")) return { skipped: "no subscriptions" };
+  if (slot === "morning" && !active.length && !readers.some(r => r.settings.frequency === "daily" || r.settings.frequency === "weekly")) return { skipped: "no subscriptions" };
   const [all, catalog, history] = await Promise.all([
-    stories(s, now), s.directory(),
+    stories(s, now, slot === "morning" && readers.some(r => r.userid && !!r.settings.watch?.competitors.length &&
+      ["daily", "weekly"].includes(r.settings.frequency))), s.directory(),
     sql<Previous[]>`SELECT destination, day::text, slot, entries FROM access_brief_deliveries
       WHERE day >= ${day}::date - 21 AND state <> 'failed'`,
   ]);
+  const progress = await assignments(all.filter(r => r.kind === "project").map(r => r.key));
   const states = { sent: 0, failed: 0, unknown: 0, skipped: 0, groupChanged: 0 };
   const covered = new Map<number, Set<string>>();
   const skip = () => { states.skipped++; };
@@ -88,13 +91,19 @@ export async function sendBriefs(s: Supply, now: Date, slot: Slot, sendPersonal 
   for (const reader of readers) {
     if (!reader.userid) continue;
     const scope = active.filter(a => a.members.includes(reader.id));
-    const mine = personal(reader, scope, all, slot, now);
+    const mine = personal(reader, scope, all, slot, now, false, progress);
     if (!mine.length) continue;
     const destination = "member:" + reader.id;
     const seen = new Set<string>();
     for (const h of history) if (h.destination === destination && (slot === "morning" || h.slot === slot || h.day === day)) add(seen, h.entries);
-    const rows = mine.filter(r => !seen.has(identity(r)) && (slot === "urgent" || !scope.some(a => covered.get(a.id)?.has(identity(r)))));
+    let rows = mine.filter(r => !seen.has(identity(r)) && (slot === "urgent" || !scope.some(a => covered.get(a.id)?.has(identity(r)))));
     if (!rows.length) continue;
+    if (slot === "urgent") {
+      // Recheck immediately before reserving the batch. One changed project cannot suppress its neighbours.
+      const current = await assignments(rows.map(r => r.key));
+      rows = personal(reader, scope, rows, slot, now, false, current);
+      if (!rows.length) { skip(); continue; }
+    }
     const title = slot === "urgent" ? "天枢 · 48 小时内截止" : reader.settings.frequency === "weekly" ? "天枢 · 我的周报" : "天枢 · 我的订阅";
     const involved = scope.filter(a => a.personal && rows.some(r => eligible(a, r, slot, now) && (!a.weekly || monday(now))));
     await deliver(destination, title, rows, involved, async text => {

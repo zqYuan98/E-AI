@@ -3,7 +3,7 @@
 import { sql } from "@aihot/backend/db";
 import { listedCondition } from "@aihot/backend/publication/scope";
 import { publicSourceName } from "@aihot/backend/publication/rules";
-import { FOCUS, FOCUS_REGIONS, VIEWS, type TenderFacts, type TenderListResponse, type TenderRow, type TenderStage, type TenderView } from "../types.ts";
+import { STAGE_LABELS, FOCUS, FOCUS_REGIONS, VIEWS, type TenderFacts, type TenderListResponse, type TenderRow, type TenderStage, type TenderView } from "../types.ts";
 import { CATEGORY, CATEGORY_KNOWN } from "./store.ts";
 
 const STAGES: Record<TenderView, readonly TenderStage[]> = {
@@ -33,6 +33,22 @@ function tenderListFrom(now: Date) {
     JOIN sources s ON s.id = p.source_id
     JOIN tender_facts t ON t.article_id = p.article_id
     WHERE ${listedCondition(now)} AND p.category = ${CATEGORY} AND ${at} >= ${since}`;
+}
+
+/** Only opted-in watches use the notice stream. No procurement items enter the editorial digest. */
+export async function marketNotices(since: Date, includeMentions = false) {
+  if (!CATEGORY_KNOWN) return [];
+  const now = new Date();
+  const rows = await sql<{ id: string; title: string; source_id: string | null; at: Date; detail: string; mentions: string | null; facts: TenderFacts }[]>`
+    SELECT p.article_id AS id, p.title, CASE WHEN s.enabled THEN p.source_id END AS source_id, p.timeline_at AS at, t.facts,
+      left(coalesce(p.summary,''),600) AS detail, CASE WHEN ${includeMentions} AND t.stage IN ('candidate','award')
+        THEN (SELECT left(a.body_text, 30000) FROM articles a WHERE a.id=p.article_id) END AS mentions
+    ${tenderListFrom(now)} AND s.participation_mode='editorial' AND p.timeline_at BETWEEN ${since} AND ${now}`;
+  return rows.map(({ id, title, source_id, at, detail, mentions, facts: f }) => ({
+    key: "item:" + id, cluster: "item:" + id, title, detail, mentions: mentions ?? undefined, sourceId: source_id ?? undefined, at, kind: "power" as const, watchOnly: true,
+    event: f.stage ? STAGE_LABELS[f.stage] : "市场公告", winner: f.winner ?? "", buyer: f.purchaser ?? "",
+    location: [f.region, title].filter(Boolean).join(" "),
+  }));
 }
 
 export function readerLists(now: Date) {

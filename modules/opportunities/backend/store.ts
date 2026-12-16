@@ -135,12 +135,21 @@ export async function saveFetched(id: string, fetched: FetcherResult): Promise<n
         item_count = ${result.items.length}, package_count = ${packages}, warnings = ${tx.json(warnings.slice(0, 50) as never)},
         doc_text = ${result.text ?? ""}, details = NULL, details_failures = 0, screened = false, fetched_at = now()
       WHERE id = ${id}`;
-    await tx`DELETE FROM opp_items WHERE notice_id = ${id}`;
+    // 只复用同一公告内新旧清单都能唯一对应的标包，行号变化不影响认领、收藏和推送去重。
+    const old = await tx<Pick<ItemRow, "id" | "section" | "package" | "subpackage" | "project_name">[]>`
+      DELETE FROM opp_items WHERE notice_id = ${id} RETURNING id::text AS id, section, package, subpackage, project_name`;
+    const key = (i: Pick<ItemRow, "section" | "package" | "subpackage" | "project_name">) =>
+      JSON.stringify([i.section, i.package, i.subpackage, i.project_name || "（未写项目名称）"]);
+    const previous = new Map<string, string | null>();
+    for (const row of old) previous.set(key(row), previous.has(key(row)) ? null : row.id);
+    const counts = new Map<string, number>();
+    for (const row of result.items) counts.set(key(row), (counts.get(key(row)) ?? 0) + 1);
     for (const [ordinal, i] of result.items.entries()) {
       const kind: CeilingKind = (["amount_wan", "amount_yuan", "percent"] as const).find((k) => k === i.ceiling_kind) ?? "unknown";
-      await tx`INSERT INTO opp_items (notice_id, ordinal, section, section_name, package, subpackage, package_name, project_name, buyer,
+      const oldId = counts.get(key(i)) === 1 ? previous.get(key(i)) : null;
+      await tx`INSERT INTO opp_items (id, notice_id, ordinal, section, section_name, package, subpackage, package_name, project_name, buyer,
           location, scope, qualifications, personnel, performance, ceiling, ceiling_kind, budget, pricing, evidence)
-        VALUES (${id}, ${ordinal}, ${i.section}, ${i.section_name}, ${i.package}, ${i.subpackage}, ${i.package_name}, ${i.project_name || "（未写项目名称）"},
+        VALUES (${oldId ?? tx`DEFAULT`}, ${id}, ${ordinal}, ${i.section}, ${i.section_name}, ${i.package}, ${i.subpackage}, ${i.package_name}, ${i.project_name || "（未写项目名称）"},
           ${i.buyer}, ${i.location}, ${i.scope}, ${i.qualifications}, ${i.personnel}, ${i.performance}, ${i.ceiling}, ${kind},
           ${i.budget}, ${i.pricing}, ${tx.json((i.evidence ?? []).slice(0, 4) as never)})`;
     }

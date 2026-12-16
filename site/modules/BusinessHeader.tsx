@@ -22,7 +22,7 @@ export function BusinessHeader({ path, q }: { path: string; q: string | null }) 
       <header className="space-y-3 pb-2 pt-3 lg:pt-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{title}</h1>
-          {member && <Link to="/subscriptions" className="press text-ui-label font-medium text-accent">{t("钉钉订阅", "DingTalk alerts")}</Link>}
+          {member && <div className="flex items-center gap-3"><Link className="press text-ui-label font-medium text-accent" to="/market">{t("我的商机", "My opportunities")}</Link><Link to="/subscriptions" className="press text-ui-label font-medium text-accent">{t("钉钉订阅", "DingTalk alerts")}</Link></div>}
         </div>
         {items.length > 1 && <PillTabs layoutId="business" label={t("商机视图", "Opportunity views")} items={items} active={path} />}
         <p className="text-ui-label leading-relaxed text-ink-3">

@@ -1,3 +1,5 @@
+import { usePrincipal } from "@aihot/web/lib/access";
+import { Link } from "@aihot/web/lib/link";
 import { MemberStar } from "@aihot/web/features/feed/MemberBookmarks";
 import { BackLink } from "@aihot/web/components/shell/BackLink";
 // 一份招采公告：公告信息、解析情况、从公告正文抽出的要素（预算、时间、通用资格业绩要求），筛出的相关和待确认项目逐个写全
@@ -112,6 +114,7 @@ function NoticeFacts({ d }: { d: NoticeDetails }) {
 }
 
 function Item({ o }: { o: OpportunityItem }) {
+  const member = usePrincipal()?.kind === "member";
   const pkg = [o.packageLabel, o.packageName].filter(Boolean).join(" · ");
   return (
     <article id={`item-${o.id}`} className={`card scroll-mt-20 px-5 py-4 target:ring-2 target:ring-accent ${o.expired ? "opacity-75" : ""}`}>
@@ -120,6 +123,7 @@ function Item({ o }: { o: OpportunityItem }) {
         <MatchTag match={o.match} />
         {o.expired && <ExpiredTag />}
         {o.line && <span className="text-accent">#{o.line}</span>}
+        {member && <Link className="press inline-flex min-h-9 items-center text-ui-label font-medium text-accent" to={"/market?target=opportunity:" + o.id}>认领与进度 →</Link>}
         <MemberStar target={"opportunity:" + o.id} label={projectLabel(o.projectName || o.packageName || o.noticeTitle, o.packageLabel)} className="-my-2.5 -mr-2 ml-auto" />
       </div>
       <h3 className="mt-2 break-words text-ui-body-lg font-semibold leading-[1.5] text-ink">{o.projectName || o.packageName || "（原表没写项目名）"}</h3>

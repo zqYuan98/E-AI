@@ -57,7 +57,7 @@ test("successful sign-ins give their attempt back, so a shared office address is
 
 test("module paths and redirects follow the shared access contract", () => {
   assert.deepEqual(siteAccess([access]), { loginPath: "/login", sessionPath: "/api/access/session" });
-  assert.deepEqual(access.adminPages?.map(page => page.path).sort(), ["admin/access", "admin/briefings"]);
+  assert.deepEqual(access.adminPages?.map(page => page.path).sort(), ["admin/access", "admin/briefings", "admin/briefings/market"]);
   assert.equal(safeReturnPath("/policy?q=test", access.access!), "/policy?q=test");
   for (const target of ["//evil.invalid", "/" + String.fromCharCode(92) + "evil.invalid", "/api/v1/items", "/policy.data", "/LOGIN/", "/\t/evil.invalid"]) {
     assert.equal(safeReturnPath(target, access.access!), "/");
@@ -70,7 +70,7 @@ test("module paths and redirects follow the shared access contract", () => {
 test("new access migrations each contain one online-safe statement", () => {
   const dir = new URL("../migrations/", import.meta.url);
   for (const file of readdirSync(dir)) {
-    assert.match(file, /^011\d_.*\.sql$/);
+    assert.match(file, /^01[12]\d_.*\.sql$/);
     const plan = migrationPlan(readFileSync(new URL(file, dir), "utf8"));
     assert.ok(plan);
   }

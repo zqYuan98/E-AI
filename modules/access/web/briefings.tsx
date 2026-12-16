@@ -43,7 +43,7 @@ export default function Briefings() {
   }
   const activating = action?.key === "save" && action.area.enabled;
   return <AdminPage title="片区与订阅" subtitle="按项目所在地分发。地点不明或跨省的项目留在商机中心。"
-    actions={!draft && <Button tone="primary" onClick={() => creating()}>新建片区</Button>}>
+    actions={!draft && <><ButtonLink to="/admin/briefings/market">信源申请与商机进度</ButtonLink><Button tone="primary" onClick={() => creating()}>新建片区</Button></>}>
     <div className="space-y-5">
       {(!d.push || !d.bot) && <div role="status" className="rounded-control bg-bg-sunk px-4 py-3 text-ui-label text-ink-2">
         {!d.push ? "钉钉推送总开关已关闭，仍可保存和预览。" : "尚未配置企业应用，个人消息暂不可用。"}
@@ -139,7 +139,7 @@ export default function Briefings() {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="钉钉已受理" value={stats.sent} hint={stats.failed + " 失败 · " + stats.unknown + " 待核实"} />
             <Stat label="简报打开率" value={stats.sent ? Math.round(stats.opened * 100 / stats.sent) + "%" : "—"} hint={stats.readers + " 名成员打开"} />
-            <Stat label="标记跟进" value={stats.follows} hint={stats.saved + " 条打开后收藏"} />
+            <Stat label="个人关注" value={stats.follows} hint={stats.saved + " 条打开后收藏"} />
             <Stat label="当前暂停订阅" value={stats.paused} hint="成员主动暂停" />
           </div>
           <p className="mt-3 text-ui-caption-lg text-ink-3">打开率按至少一人打开过的受理消息计算，不代表群成员已读率。跨区合并的私信会计入涉及的片区。</p>

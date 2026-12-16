@@ -1,6 +1,6 @@
 import { sql } from "@aihot/backend/db";
 import { audit, Conflict } from "@aihot/backend/audit";
-import { channels, defaults, type Area, type Directory, type Person, type Preferences } from "../brief.ts";
+import { channels, defaults, emptyWatch, type Area, type Directory, type Person, type Preferences } from "../brief.ts";
 import type { Supply } from "./feed.ts";
 
 export const bad = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
@@ -106,11 +106,24 @@ export async function changeArea(input: Record<string, unknown>, s: Supply, acto
   });
 }
 
-export function readPreferences(value: unknown, d: Directory): Preferences {
+function terms(value: unknown, label: string, min = 2) {
+  if (!Array.isArray(value) || value.length > 20 || value.some(v => typeof v !== "string" ||
+    v.trim().length < min || v.trim().length > 50 || /[\x00-\x1f]/.test(v))) {
+    throw bad(label + "最多填 20 项，每项 " + min + " 至 50 字。");
+  }
+  return [...new Set(value.map((v: string) => v.trim()))];
+}
+export function readPreferences(value: unknown, d: Directory, sources: string[] = []): Preferences {
   const p = value as Preferences;
   if (!p || !["inherit", "daily", "weekly", "urgent", "off"].includes(p.frequency)) throw bad("请选择订阅频率。");
   if (!Array.isArray(p.clients) || p.clients.length > 12 || p.clients.some(c => typeof c !== "string" || !c.trim() || c.length > 40)) throw bad("最多填 12 个客户，每个限 40 字。");
-  return { frequency: p.frequency, version: id(p.version), useSaved: bool(p.useSaved), kinds: kinds(p.kinds),
+  const w = p.watch ?? emptyWatch;
+  const watch = { provinces: choose(w.provinces, d.provinces, "关注省份"), places: terms(w.places, "地市区县"),
+    companies: terms(w.companies, "客户动态"), competitors: terms(w.competitors, "竞争对手", 3),
+    keywords: terms(w.keywords, "业务词"), exclude: terms(w.exclude, "排除词"),
+    sources: choose(w.sources, sources, "关注信源") };
+  if (watch.sources.length > 20) throw bad("最多关注 20 个信源。");
+  return { ...(Object.values(watch).some(v => v.length) ? { watch } : {}), frequency: p.frequency, version: id(p.version), useSaved: bool(p.useSaved), kinds: kinds(p.kinds),
     lines: choose(p.lines, d.lines, "业务方向"), fields: choose(p.fields, d.fields, "专业"), muted: choose(p.muted, d.lines, "减少推荐"),
     clients: [...new Set(p.clients.map(c => c.trim()))] };
 }
@@ -119,18 +132,21 @@ export async function savePreferences(member: number, p: Preferences) {
   const [row] = p.version
     ? await sql`UPDATE access_brief_preferences SET preferences=${sql.json(p)}, version=version+1,
       updated_at=CASE WHEN preferences->>'frequency' IN ('off','urgent') OR
-        (preferences->>'frequency'='inherit' AND ${p.frequency} IN ('daily','weekly')) THEN now() ELSE updated_at END
+        (preferences->>'frequency'='inherit' AND ${p.frequency} IN ('daily','weekly'))
+        THEN now() ELSE updated_at END,
+      watch_since=CASE WHEN preferences->'watch' IS DISTINCT FROM (${sql.json(p)}::jsonb->'watch')
+        THEN now() ELSE watch_since END
       WHERE member_id=${member} AND version=${p.version} RETURNING version`
-    : await sql`INSERT INTO access_brief_preferences(member_id,preferences,updated_at)
-      VALUES (${member},${sql.json(p)},CASE WHEN ${p.frequency} IN ('daily','weekly') THEN now() ELSE 'epoch'::timestamptz END)
+    : await sql`INSERT INTO access_brief_preferences(member_id,preferences,watch_since,updated_at)
+      VALUES (${member},${sql.json(p)},now(),CASE WHEN ${p.frequency} IN ('daily','weekly') THEN now() ELSE 'epoch'::timestamptz END)
       ON CONFLICT DO NOTHING RETURNING version`;
   if (!row) throw stale();
   return { ...p, version: Number(row.version) };
 }
 
 export async function audience(s: Supply, member?: number) {
-  const rows = await sql<{ id: number; userid: string | null; name: string; version: number; preferences: Preferences | null; updated_at: Date | null; saved: string[] }[]>`
-    SELECT m.id, d.userid, m.display_name AS name, coalesce(p.version,0) AS version, p.preferences, p.updated_at,
+  const rows = await sql<{ id: number; userid: string | null; name: string; version: number; preferences: Preferences | null; updated_at: Date | null; watch_since?: Date | null; saved: string[] }[]>`
+    SELECT m.id, d.userid, m.display_name AS name, coalesce(p.version,0) AS version, p.preferences, p.updated_at, p.watch_since,
       ARRAY(SELECT substr(target,7) FROM access_bookmarks b WHERE b.owner='member:' || m.id AND b.target LIKE 'field:%') AS saved
     FROM access_members m LEFT JOIN access_dingtalk_users d ON d.member_id=m.id LEFT JOIN access_brief_preferences p ON p.member_id=m.id
     WHERE NOT m.disabled ${member ? sql`AND m.id=${member}` : sql``} ORDER BY m.id`;

@@ -12,7 +12,7 @@ export function areaAccess(supply?: Supply): ServerModule {
   return {
     name: "access",
     tables: {
-      access_bookmarks: "core", access_members: "core", access_sessions: "bounded", access_dingtalk_users: "core",
+      access_market_events: "core", access_source_requests: "core", access_bookmarks: "core", access_members: "core", access_sessions: "bounded", access_dingtalk_users: "core",
       access_brief_areas: "core", access_brief_preferences: "core", access_brief_deliveries: "bounded", access_brief_actions: "bounded",
     },
     accessPrincipal,

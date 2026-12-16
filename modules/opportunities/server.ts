@@ -128,4 +128,4 @@ export const opportunities: ServerModule = {
   },
 };
 
-export { regionalDirectory, regionalProjects, sendRegional, previousSheets } from "./backend/regional.ts";
+export { regionalDirectory, regionalProjects, sendRegional, previousSheets, trackableProject } from "./backend/regional.ts";

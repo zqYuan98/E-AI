@@ -11,7 +11,7 @@ const OPEN_READS = new Set([
 ]);
 const LOGIN_POSTS = new Set(["/api/access/login", "/api/access/dingtalk", "/api/auth/password"]);
 // /api/site/visit: the usage module's page-visit report, sent by the member's browser with the CSRF token.
-const MEMBER_WRITES = new Set(["/api/access/logout", "/api/access/password", "/api/access/bookmarks", "/api/access/desk", "/api/access/subscriptions", "/api/access/briefs/:token", "/api/site/frontier/claim", "/api/site/feedback", "/api/site/visit"]);
+const MEMBER_WRITES = new Set(["/api/access/logout", "/api/access/password", "/api/access/bookmarks", "/api/access/desk", "/api/access/subscriptions", "/api/access/market", "/api/access/briefs/:token", "/api/site/frontier/claim", "/api/site/feedback", "/api/site/visit"]);
 const attempts = new LoginLimits();
 
 export function allowedOrigins(): string[] {

@@ -21,7 +21,7 @@ import { opportunities } from "../server.ts";
 import { discoverCycle, processCycle } from "../backend/run.ts";
 import { formatCeiling, pushSheet, sheetSlot, sitePage } from "../backend/push.ts";
 import { appliesTo, isBoilerplate, itemRequirements, splitCombined, summarize } from "../backend/requirements.ts";
-import { articleProjects, deadlineAt, exportOpportunities, listOpportunities, isExpired, packageLabel, platformOf } from "../backend/store.ts";
+import { saveFetched, upsertDiscovered, articleProjects, deadlineAt, exportOpportunities, listOpportunities, isExpired, packageLabel, platformOf } from "../backend/store.ts";
 import { noticeFromText, verified } from "../backend/details.ts";
 
 test("公告固定条款只恢复有原文依据的截止时间与资格，保留联合体例外", () => {
@@ -684,4 +684,20 @@ test("商机和导出按截止时间排序，历史项目按筛选计数，截�
   const all = await listOpportunities({ ...q, past: "1" }, [], now);
   assert.deepEqual(all.items.map((i) => i.noticeId), ["today", "late", "unknown", "past", "old"]);
   assert.deepEqual(all.items.filter((i) => i.expired).map((i) => i.noticeId), ["past"]);
+});
+
+test("重新抓取按公告和唯一标包保留项目链接，调序与金额更正不会影响认领", async () => {
+  const n = notice("98888", "合肥变电站巡检");
+  await upsertDiscovered([n], false);
+  const id = "ecp-" + n.external_id;
+  const first = item("包1","合肥变电站巡检","一"), second = item("包2","肥西线路巡检","二");
+  const refresh = async (items: FetcherItem[]) => {
+    await saveFetched(id, { notice: n, sha256: "c".repeat(64), complete: true, warnings: [], items, text: TEXT });
+    return (await sql`SELECT id FROM opp_items WHERE notice_id=${id} ORDER BY ordinal`).map(r => r.id);
+  };
+  const [a, b] = await refresh([first, second]);
+  assert.deepEqual(await refresh([second, { ...first, ceiling: "35" }]), [b, a]);
+  const duplicates = await refresh([first, first, second]);
+  assert.equal(duplicates.includes(a), false);
+  assert.equal(duplicates[2], b);
 });
